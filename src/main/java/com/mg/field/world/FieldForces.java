@@ -24,6 +24,13 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = FieldMod.MODID)
 public final class FieldForces {
 
+    private static final net.minecraft.world.entity.EquipmentSlot[] ARMOR_SLOTS = {
+            net.minecraft.world.entity.EquipmentSlot.HEAD,
+            net.minecraft.world.entity.EquipmentSlot.CHEST,
+            net.minecraft.world.entity.EquipmentSlot.LEGS,
+            net.minecraft.world.entity.EquipmentSlot.FEET
+    };
+
     private FieldForces() {
     }
 
@@ -41,11 +48,28 @@ public final class FieldForces {
         if (player.isSpectator() || player.isPassenger()) {
             return;
         }
+        if (!isWearingIron(player)) {
+            return;
+        }
         Vec3f a = FieldSampler.vectorAt(player.level(), player.getX(), player.getY(), player.getZ());
         if (a.isZero()) {
             return;
         }
         double gain = FieldConfig.gain;
         player.addDeltaMovement(new Vec3(a.x() * gain, a.y() * gain, a.z() * gain));
+    }
+
+    /** 只有身上穿了铁质装备的玩家才会被场影响。 */
+    private static boolean isWearingIron(Player player) {
+        for (net.minecraft.world.entity.EquipmentSlot slot : ARMOR_SLOTS) {
+            net.minecraft.world.item.ItemStack stack = player.getItemBySlot(slot);
+            if (stack.is(net.minecraft.world.item.Items.IRON_HELMET)
+                    || stack.is(net.minecraft.world.item.Items.IRON_CHESTPLATE)
+                    || stack.is(net.minecraft.world.item.Items.IRON_LEGGINGS)
+                    || stack.is(net.minecraft.world.item.Items.IRON_BOOTS)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

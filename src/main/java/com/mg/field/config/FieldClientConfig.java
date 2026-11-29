@@ -24,6 +24,10 @@ public final class FieldClientConfig {
             .comment("显示场范围的填充面")
             .define("lensFaces", true);
 
+    public static final ForgeConfigSpec.BooleanValue LENS_THROUGH = BUILDER
+            .comment("场范围是否穿透方块显示（关闭后会被方块遮挡）")
+            .define("lensThroughBlocks", true);
+
     public static final ForgeConfigSpec.BooleanValue LENS_ARROWS = BUILDER
             .comment("显示场向量箭头")
             .define("lensArrows", true);
@@ -33,6 +37,7 @@ public final class FieldClientConfig {
     public static volatile boolean frame = true;
     public static volatile boolean faces = true;
     public static volatile boolean arrows = true;
+    public static volatile boolean throughBlocks = true;
 
     private FieldClientConfig() {
     }
@@ -45,6 +50,7 @@ public final class FieldClientConfig {
         frame = LENS_FRAME.get();
         faces = LENS_FACES.get();
         arrows = LENS_ARROWS.get();
+        throughBlocks = LENS_THROUGH.get();
     }
 
     public static void setFrame(boolean value) {
@@ -60,6 +66,11 @@ public final class FieldClientConfig {
     public static void setArrows(boolean value) {
         arrows = value;
         write(LENS_ARROWS, value);
+    }
+
+    public static void setThroughBlocks(boolean value) {
+        throughBlocks = value;
+        write(LENS_THROUGH, value);
     }
 
     public static void save() {

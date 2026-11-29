@@ -17,7 +17,7 @@ public final class LensOverlay {
 
     private static final int PANEL_W = 180;
     private static final int ROW_H = 24;
-    private static final int ROWS = 3;
+    private static final int ROWS = 4;
     private static final int PANEL_H = 20 + ROWS * ROW_H + 8;
 
     private static boolean active;
@@ -99,6 +99,7 @@ public final class LensOverlay {
         row(graphics, minecraft, x, y + 20, 0, "线框", FieldClientConfig.frame, mouseX, mouseY);
         row(graphics, minecraft, x, y + 20 + ROW_H, 1, "填充面", FieldClientConfig.faces, mouseX, mouseY);
         row(graphics, minecraft, x, y + 20 + ROW_H * 2, 2, "箭头", FieldClientConfig.arrows, mouseX, mouseY);
+        row(graphics, minecraft, x, y + 20 + ROW_H * 3, 3, "穿透方块", FieldClientConfig.throughBlocks, mouseX, mouseY);
     }
 
     private static void row(GuiGraphicsExtractor graphics, Minecraft minecraft, int panelX, int y, int index,
@@ -150,7 +151,8 @@ public final class LensOverlay {
             switch (i) {
                 case 0 -> FieldClientConfig.setFrame(!FieldClientConfig.frame);
                 case 1 -> FieldClientConfig.setFaces(!FieldClientConfig.faces);
-                default -> FieldClientConfig.setArrows(!FieldClientConfig.arrows);
+                case 2 -> FieldClientConfig.setArrows(!FieldClientConfig.arrows);
+                default -> FieldClientConfig.setThroughBlocks(!FieldClientConfig.throughBlocks);
             }
             return true;
         }

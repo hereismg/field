@@ -201,8 +201,9 @@ public class IronBall extends ThrowableItemProjectile {
     private void clampSpeed() {
         Vec3 motion = getDeltaMovement();
         double speed = motion.length();
-        if (speed > MAX_SPEED) {
-            setDeltaMovement(motion.scale(MAX_SPEED / speed));
+        double maxSpeed = FieldConfig.ironBallMaxSpeed;
+        if (maxSpeed > 0 && speed > maxSpeed) {
+            setDeltaMovement(motion.scale(maxSpeed / speed));
         }
     }
 

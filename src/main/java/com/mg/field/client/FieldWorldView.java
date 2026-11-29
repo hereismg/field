@@ -211,22 +211,18 @@ public final class FieldWorldView {
                     b = new Vec3(x + 1, y + 1, z + 1);
                 }
             }
-            Gizmos.rect(a, b, face.dir(), GizmoStyle.fill(argb))
-                    .setAlwaysOnTop()
-                    .persistForMillis(PERSIST_MS);
+            style(Gizmos.rect(a, b, face.dir(), GizmoStyle.fill(argb)));
         }
         }
 
         // 2. 折边线框（玻璃）
         if (showFrame) {
         for (Edge edge : edges) {
-            Gizmos.line(
-                            new Vec3(edge.x1(), edge.y1(), edge.z1()),
-                            new Vec3(edge.x2(), edge.y2(), edge.z2()),
-                            COLOR_EDGE,
-                            width)
-                    .setAlwaysOnTop()
-                    .persistForMillis(PERSIST_MS);
+            style(Gizmos.line(
+                    new Vec3(edge.x1(), edge.y1(), edge.z1()),
+                    new Vec3(edge.x2(), edge.y2(), edge.z2()),
+                    COLOR_EDGE,
+                    width));
         }
         }
 
@@ -248,9 +244,7 @@ public final class FieldWorldView {
             double len = Math.min(0.55, 0.35 * m);
             Vec3 from = new Vec3(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
             Vec3 to = from.add(field.x() / m * len, field.y() / m * len, field.z() / m * len);
-            Gizmos.arrow(from, to, 0xFF000000 | colorOf(cell.count()))
-                    .setAlwaysOnTop()
-                    .persistForMillis(PERSIST_MS);
+            style(Gizmos.arrow(from, to, 0xFF000000 | colorOf(cell.count())));
             if (++arrows >= MAX_ARROWS) {
                 break;
             }
@@ -259,10 +253,16 @@ public final class FieldWorldView {
         // 4. 核心本体（跟随线框开关）
         if (showFrame) {
         for (Core core : cores) {
-            Gizmos.cuboid(core.pos(), GizmoStyle.stroke(COLOR_CORE, 0.06f))
-                    .setAlwaysOnTop()
-                    .persistForMillis(PERSIST_MS);
+            style(Gizmos.cuboid(core.pos(), GizmoStyle.stroke(COLOR_CORE, 0.06f)));
         }
+        }
+    }
+
+    /** 统一设置保持时长；是否穿透方块由配置决定。 */
+    private static void style(net.minecraft.gizmos.GizmoProperties props) {
+        props.persistForMillis(PERSIST_MS);
+        if (FieldClientConfig.throughBlocks) {
+            props.setAlwaysOnTop();
         }
     }
 
