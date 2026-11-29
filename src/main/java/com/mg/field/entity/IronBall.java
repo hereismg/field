@@ -149,7 +149,7 @@ public class IronBall extends ThrowableItemProjectile {
         if (speed < FieldConfig.ironBallMinImpactSpeed) {
             return;
         }
-        float damage = (float) Math.floor(speed * FieldConfig.ironBallImpactMultiplier);
+        float damage = damageFor(speed);
         if (damage <= 0) {
             return;
         }
@@ -311,7 +311,7 @@ public class IronBall extends ThrowableItemProjectile {
         if (isPlaced()) {
             double speed = getDeltaMovement().length();
             if (speed >= FieldConfig.ironBallMinImpactSpeed) {
-                float damage = (float) Math.floor(speed * FieldConfig.ironBallImpactMultiplier);
+                float damage = damageFor(speed);
                 if (damage > 0) {
                     target.hurt(damageSources().thrown(this, getOwner()), damage);
                 }
@@ -320,7 +320,7 @@ public class IronBall extends ThrowableItemProjectile {
             burst();
             return;
         }
-        target.hurt(damageSources().thrown(this, getOwner()), (float) FieldConfig.ironBallDamage);
+        target.hurt(damageSources().thrown(this, getOwner()), damageFor(getDeltaMovement().length()));
         level().playSound(null, getX(), getY(), getZ(),
                 SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.6f, 1.4f);
     }
@@ -342,6 +342,17 @@ public class IronBall extends ThrowableItemProjectile {
         }
         burst();
         discard();
+    }
+
+    /**
+     * 撞击伤害：基础伤害 + floor(速度 × 系数)，速度越快越疼。
+     *
+     * <p>参考长矛的动能结算，把「基础攻击力」换成了配置里的固定基础伤害。</p>
+     */
+    private static float damageFor(double speed) {
+        float base = (float) FieldConfig.ironBallDamage;
+        float fromSpeed = (float) Math.floor(Math.max(0.0, speed) * FieldConfig.ironBallImpactMultiplier);
+        return base + fromSpeed;
     }
 
     private void burst() {
