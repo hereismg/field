@@ -46,7 +46,7 @@ public class IronBall extends ThrowableItemProjectile {
     /** 放置态空气阻力。 */
     private static final double PLACED_DRAG = 0.98;
     /** 落地后的地面摩擦。 */
-    private static final double GROUND_FRICTION = 0.7;
+    private static final double GROUND_FRICTION = 0.9;
     /** 被玩家身体挤压时每 tick 获得的推速。 */
     private static final double PLAYER_PUSH = 0.08;
     private static int debugLogs;
@@ -184,8 +184,9 @@ public class IronBall extends ThrowableItemProjectile {
         double k = FieldConfig.ironBallFieldInfluence;
         Vec3 force = new Vec3(a.x() * k, a.y() * k, a.z() * k);
         double magnitude = force.length();
-        if (magnitude > MAX_ACCEL) {
-            force = force.scale(MAX_ACCEL / magnitude);
+        double maxAccel = FieldConfig.ironBallMaxAccel;
+        if (maxAccel > 0 && magnitude > maxAccel) {
+            force = force.scale(maxAccel / magnitude);
         }
         setDeltaMovement(getDeltaMovement().add(force));
 

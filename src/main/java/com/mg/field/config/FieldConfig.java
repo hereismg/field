@@ -26,7 +26,8 @@ public final class FieldConfig {
     public static final double DEFAULT_IRON_BALL_INFLUENCE = 0.1;
     public static final double DEFAULT_IRON_BALL_IMPACT_MULTIPLIER = 4.0;
     public static final double DEFAULT_IRON_BALL_MIN_IMPACT_SPEED = 0.3;
-    public static final double DEFAULT_IRON_BALL_MAX_SPEED = 6.0;
+    public static final double DEFAULT_IRON_BALL_MAX_SPEED = 20.0;
+    public static final double DEFAULT_IRON_BALL_MAX_ACCEL = 0.5;
 
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
@@ -81,7 +82,11 @@ public final class FieldConfig {
 
     public static final ForgeConfigSpec.DoubleValue IRON_BALL_MAX_SPEED = BUILDER
             .comment("铁球的速度上限（格/tick）。0 表示不限制")
-            .defineInRange("ironBallMaxSpeed", DEFAULT_IRON_BALL_MAX_SPEED, 0.0, 50.0);
+            .defineInRange("ironBallMaxSpeed", DEFAULT_IRON_BALL_MAX_SPEED, 0.0, 100.0);
+
+    public static final ForgeConfigSpec.DoubleValue IRON_BALL_MAX_ACCEL = BUILDER
+            .comment("铁球每 tick 能获得的场加速度上限（格/tick²）。越大加速越快")
+            .defineInRange("ironBallMaxAccel", DEFAULT_IRON_BALL_MAX_ACCEL, 0.0, 5.0);
 
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
@@ -99,6 +104,7 @@ public final class FieldConfig {
     public static volatile double ironBallImpactMultiplier = DEFAULT_IRON_BALL_IMPACT_MULTIPLIER;
     public static volatile double ironBallMinImpactSpeed = DEFAULT_IRON_BALL_MIN_IMPACT_SPEED;
     public static volatile double ironBallMaxSpeed = DEFAULT_IRON_BALL_MAX_SPEED;
+    public static volatile double ironBallMaxAccel = DEFAULT_IRON_BALL_MAX_ACCEL;
 
     private FieldConfig() {
     }
@@ -122,6 +128,7 @@ public final class FieldConfig {
         ironBallImpactMultiplier = IRON_BALL_IMPACT_MULTIPLIER.get();
         ironBallMinImpactSpeed = IRON_BALL_MIN_IMPACT_SPEED.get();
         ironBallMaxSpeed = IRON_BALL_MAX_SPEED.get();
+        ironBallMaxAccel = IRON_BALL_MAX_ACCEL.get();
         FieldMod.LOGGER.info(
                 "[field] config loaded: gain={} drag={} radius={} mobs={} debug={} outline={} fill={} arrows={}",
                 gain, drag, radius, affectMobs, showDebug, outlineWidth, fillAlpha, arrowDensity);
@@ -180,8 +187,13 @@ public final class FieldConfig {
     }
 
     public static void setIronBallMaxSpeed(double value) {
-        ironBallMaxSpeed = clamp(value, 0.0, 50.0);
+        ironBallMaxSpeed = clamp(value, 0.0, 100.0);
         write(IRON_BALL_MAX_SPEED, ironBallMaxSpeed);
+    }
+
+    public static void setIronBallMaxAccel(double value) {
+        ironBallMaxAccel = clamp(value, 0.0, 5.0);
+        write(IRON_BALL_MAX_ACCEL, ironBallMaxAccel);
     }
 
     /** 恢复默认值（只改内存，落盘由 {@link #save()} 负责）。 */
@@ -197,6 +209,7 @@ public final class FieldConfig {
         setIronBallImpactMultiplier(DEFAULT_IRON_BALL_IMPACT_MULTIPLIER);
         setIronBallMinImpactSpeed(DEFAULT_IRON_BALL_MIN_IMPACT_SPEED);
         setIronBallMaxSpeed(DEFAULT_IRON_BALL_MAX_SPEED);
+        setIronBallMaxAccel(DEFAULT_IRON_BALL_MAX_ACCEL);
     }
 
     /** 写入配置文件。配置尚未加载时静默跳过。 */
