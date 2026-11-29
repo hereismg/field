@@ -76,7 +76,9 @@ Done (0.315s)! For help, type "help"
 - **站在方块周围 7×7 内会被持续拉向它**。两块吸引方块的场会逐格相加，中间那条线会互相抵消
   （和 Python demo 的行为一致）。
 - `/field info` 输出脚下坐标和采样到的 `A` / `B` 值，用来确认场是否生效。
-- 配置项在 `run/config/field-common.toml`：`gain` / `drag` / `radius` / `affectMobs`。
+- 按 **O** 打开**场核心参数页**，拖滑条就能调牵引强度、覆盖半径，开关调试读数。
+- 屏幕左上角常驻一行调试读数（`A` / `|A|` / `B`），可在配置页里关掉。
+- 配置项也会写回 `run/config/field-common.toml`：`gain` / `drag` / `radius` / `affectMobs` / `showDebug`。
 
 ## 手感参数
 
@@ -89,6 +91,22 @@ Done (0.315s)! For help, type "help"
 
 > 注意：如果你之前跑过旧版本，`run/config/field-common.toml` 里可能残留 `gain=3.0`，
 > 它会被新范围夹到上限。删掉这个文件让它重新生成即可。
+
+## 配置页（O 键）
+
+| 项 | 范围 | 说明 |
+| --- | --- | --- |
+| 牵引强度 | 0 – 0.2（步长 0.001） | 每 tick 叠加速度，默认 0.015 |
+| 覆盖半径 | 1 – 8（步长 1） | 切比雪夫半径，3 = 7×7 |
+| 调试信息 | 开 / 关 | 左上角 `A` / `|A|` / `B` 读数 |
+
+- 拖动时**立刻生效**（只改内存里的镜像），关闭页面时写盘；
+- 页面**不暂停游戏**，可以一边拖一边看场的变化；
+- 页面底部实时显示你当前位置的 `A` 和 `B`；
+- 「恢复默认」把三项一次重置。
+
+范围：**只在单机（整合服务器）下生效**。专用服务器上客户端改的是自己那份配置，
+不会影响服务端 —— 那需要额外的同步包，属于 P3。
 
 ## 代码结构
 
@@ -105,11 +123,15 @@ src/main/java/com/mg/field/
 ├─ registry/
 │  ├─ FieldBlock.java       绑定了 FieldKind 的方块
 │  └─ FieldBlocks.java      注册
-├─ config/FieldConfig.java  ForgeConfigSpec
+├─ config/FieldConfig.java  ForgeConfigSpec + setter / save
 ├─ command/FieldCommands.java /field
 └─ client/
    ├─ FieldClient.java      客户端入口
-   └─ ClientFieldForces.java 客户端侧施力（玩家位移由客户端决定）
+   ├─ ClientFieldForces.java 客户端侧施力（玩家位移由客户端决定）
+   ├─ FieldKeybinds.java     O 键 → 打开配置页
+   └─ gui/
+      ├─ FieldConfigScreen.java  参数页（滑条 / 恢复默认 / 实时读数）
+      └─ FieldDebugOverlay.java  左上角 A/B 读数
 ```
 
 ## 路线图
@@ -118,6 +140,7 @@ src/main/java/com/mg/field/
 | --- | --- | --- |
 | M0 | 骨架：能编译、能启动、注册链路通 | ✅ |
 | M1 | 吸引方块 + 采样 + 玩家受力 + 配置生效 | ✅ |
+| P1 | 配置页（O 键）+ 调试读数 | ✅ |
 | M2 | 六种方块（A/R/C/L/S/B）+ 命令 + GameTest | ⬜ |
 | M3 | 客户端箭头可视化 | ⬜ |
 | M4 | 生物 / 多人 / 性能 | ⬜ |

@@ -1,6 +1,6 @@
 package com.mg.field.world;
 
-import com.mg.field.core.FieldKind;
+import com.mg.field.config.FieldConfig;
 import com.mg.field.core.FieldSpec;
 import com.mg.field.core.Vec2;
 import com.mg.field.registry.FieldBlock;
@@ -39,15 +39,15 @@ public final class FieldSampler {
      */
     public static Sample sample(Level level, double x, double y, double z) {
         BlockPos mid = BlockPos.containing(x, y, z);
-        int reach = maxRadius();
+        int radius = FieldConfig.radius;
 
         float fx = 0f;
         float fz = 0f;
         double scalar = 0.0;
 
         for (BlockPos cursor : BlockPos.betweenClosed(
-                mid.offset(-reach, -VERTICAL_RANGE, -reach),
-                mid.offset(reach, VERTICAL_RANGE, reach))) {
+                mid.offset(-radius, -VERTICAL_RANGE, -radius),
+                mid.offset(radius, VERTICAL_RANGE, radius))) {
             BlockState state = level.getBlockState(cursor);
             if (!(state.getBlock() instanceof FieldBlock block)) {
                 continue;
@@ -62,18 +62,18 @@ public final class FieldSampler {
             double dist = Math.hypot(dx, dz);
 
             if (spec.mode() == FieldSpec.Mode.SCALAR) {
-                scalar += spec.gain() * weight(spec, dist);
+                scalar += spec.gain() * weight(spec, dist, radius);
                 continue;
             }
             if (dist < 1e-6) {
                 continue;
             }
-            // 和 demo 一样：先按切比雪夫距离判断是否在覆盖范围内
-            if (Math.max(Math.abs(dx), Math.abs(dz)) > spec.radius() + 0.5) {
+            // 和 demo 一样：先按切比雪夫距离判断是否在覆盖范围内（半径由配置页控制）
+            if (Math.max(Math.abs(dx), Math.abs(dz)) > radius + 0.5) {
                 continue;
             }
 
-            double magnitude = spec.gain() * weight(spec, dist) * spec.sign();
+            double magnitude = spec.gain() * weight(spec, dist, radius) * spec.sign();
             if (spec.mode() == FieldSpec.Mode.TANGENTIAL) {
                 // 逆时针切向，与格点规则一致
                 fx += (float) (dz / dist * magnitude);
@@ -98,20 +98,12 @@ public final class FieldSampler {
     }
 
     /** 所有已知种类的最大覆盖半径，决定扫描方框的大小。 */
-    private static int maxRadius() {
-        int max = 0;
-        for (FieldSpec spec : FieldKind.specs()) {
-            max = Math.max(max, spec.radius());
-        }
-        return max;
-    }
-
-    private static double weight(FieldSpec spec, double d) {
+    private static double weight(FieldSpec spec, double d, int radius) {
         double w = switch (spec.falloff()) {
             case CONSTANT -> 1.0;
             case INVERSE -> 1.0 / d;
             case INVERSE_SQUARE -> 1.0 / (d * d);
-            case LINEAR -> Math.max(0.0, 1.0 - d / (spec.radius() + 0.5));
+            case LINEAR -> Math.max(0.0, 1.0 - d / (radius + 0.5));
         };
         if (d < SOFTEN_RADIUS) {
             w *= d / SOFTEN_RADIUS;
