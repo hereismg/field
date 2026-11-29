@@ -36,6 +36,14 @@ public final class ManaLensView {
 
     private static final int PEAK_COLOR = 0xFFFFB347;
     private static final int VALLEY_COLOR = 0xFF6BC8FF;
+    /** 标记保持时长（ms）。 */
+    private static final int PERSIST_MS = 200;
+    /** 方块轮廓线宽。 */
+    private static final float OUTLINE_WIDTH = 0.3f;
+    /** 竖线线宽。 */
+    private static final float BEAM_WIDTH = 0.25f;
+    /** 竖线高度。 */
+    private static final double BEAM_HEIGHT = 2.2;
 
     private static volatile List<ManaScanner.Extremum> current = List.of();
     private static volatile long scannedAt;
@@ -74,8 +82,10 @@ public final class ManaLensView {
             if (level == null) {
                 return;
             }
-            current = ManaScanner.scan(level, center, RADIUS, MAX_EACH);
+            List<ManaScanner.Extremum> found = ManaScanner.scan(level, center, RADIUS, MAX_EACH);
+            current = found;
             scannedAt = System.currentTimeMillis();
+            FieldMod.LOGGER.info("[field] 魔力扫描半径 {}: 峰谷共 {} 个", RADIUS, found.size());
         });
     }
 
@@ -95,17 +105,18 @@ public final class ManaLensView {
             for (ManaScanner.Extremum extremum : extremums) {
                 int color = extremum.peak() ? PEAK_COLOR : VALLEY_COLOR;
                 BlockPos pos = extremum.pos();
-                // 方块轮廓 + 一根竖线，方便在远处也能看见
-                Gizmos.cuboid(pos, GizmoStyle.stroke(color, 0.04f))
+                int fill = (0x66 << 24) | (color & 0xFFFFFF);
+                // 半透明色块 + 粗轮廓 + 竖线，远处也能看清
+                Gizmos.cuboid(pos, GizmoStyle.fill(fill))
                         .setAlwaysOnTop()
-                        .persistForMillis(200);
-                Gizmos.line(
-                                new Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5),
-                                new Vec3(pos.getX() + 0.5, pos.getY() + 2.2, pos.getZ() + 0.5),
-                                color,
-                                0.025f)
+                        .persistForMillis(PERSIST_MS);
+                Gizmos.cuboid(pos, GizmoStyle.stroke(color, OUTLINE_WIDTH))
                         .setAlwaysOnTop()
-                        .persistForMillis(200);
+                        .persistForMillis(PERSIST_MS);
+                Vec3 center = new Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                Gizmos.line(center, center.add(0.0, BEAM_HEIGHT, 0.0), color, BEAM_WIDTH)
+                        .setAlwaysOnTop()
+                        .persistForMillis(PERSIST_MS);
             }
         }
         minecraft.levelRenderer.addMainThreadGizmos(collector.drainGizmos());
