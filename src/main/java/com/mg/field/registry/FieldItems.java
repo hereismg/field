@@ -2,6 +2,7 @@ package com.mg.field.registry;
 
 import com.mg.field.FieldMod;
 import com.mg.field.item.IronBallItem;
+import com.mg.field.item.ManaWandItem;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
@@ -25,6 +26,18 @@ public final class FieldItems {
             () -> new IronBallItem(new Item.Properties()
                     .setId(FieldBlocks.ITEMS.key("iron_ball"))
                     .stacksTo(16)));
+
+    /** 魔力魔杖：外形与使用方式沿用弓，松手时消耗周围 3×3×3 的魔力。 */
+    public static final RegistryObject<Item> MANA_WAND = FieldBlocks.ITEMS.register("mana_wand",
+            () -> new ManaWandItem(new Item.Properties()
+                    .setId(FieldBlocks.ITEMS.key("mana_wand"))
+                    .stacksTo(1)));
+
+    /** 魔力透镜：手持时显示周围魔力场的峰谷（单人可用）。 */
+    public static final RegistryObject<Item> MANA_LENS = FieldBlocks.ITEMS.register("mana_lens",
+            () -> new Item(new Item.Properties()
+                    .setId(FieldBlocks.ITEMS.key("mana_lens"))
+                    .stacksTo(1)));
 
     private FieldItems() {
     }

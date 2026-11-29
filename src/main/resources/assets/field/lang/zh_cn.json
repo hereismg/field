@@ -13,5 +13,7 @@
   "block.field.field_short": "短程场核心",
   "item.field.field_short": "短程场核心",
   "block.field.field_sticky": "黏滞场核心",
-  "item.field.field_sticky": "黏滞场核心"
+  "item.field.field_sticky": "黏滞场核心",
+  "item.field.mana_wand": "魔力魔杖",
+  "item.field.mana_lens": "魔力透镜"
 }

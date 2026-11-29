@@ -13,5 +13,7 @@
   "block.field.field_short": "Short-Range Field Core",
   "item.field.field_short": "Short-Range Field Core",
   "block.field.field_sticky": "Sticky Field Core",
-  "item.field.field_sticky": "Sticky Field Core"
+  "item.field.field_sticky": "Sticky Field Core",
+  "item.field.mana_wand": "Mana Wand",
+  "item.field.mana_lens": "Mana Lens"
 }

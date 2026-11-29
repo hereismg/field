@@ -47,6 +47,13 @@ public final class FieldMod {
     private void commonSetup(final FMLCommonSetupEvent event) {
         LOGGER.info("[field] common setup: 方块 {} 个，实体类型 {} 个",
                 FieldBlocks.BLOCKS.getEntries().size(), FieldEntities.ENTITIES.getEntries().size());
+        // 魔力场自检：验证噪声管线可用且确定性
+        LOGGER.info("[field] 魔力场自检: {} {} {} {} {}",
+                com.mg.field.mana.ManaNoise.base(0L, 0, 64, 0),
+                com.mg.field.mana.ManaNoise.base(0L, 100, 64, -50),
+                com.mg.field.mana.ManaNoise.base(0L, -300, 64, 220),
+                com.mg.field.mana.ManaNoise.base(0L, 800, 64, 800),
+                com.mg.field.mana.ManaNoise.base(0L, -1200, 64, 40));
     }
 
     private static void addCreative(BuildCreativeModeTabContentsEvent event) {
@@ -61,6 +68,8 @@ public final class FieldMod {
         if (event.getTabKey() == CreativeModeTabs.COMBAT) {
             event.accept(FieldItems.FIELD_GOGGLES);
             event.accept(FieldItems.IRON_BALL);
+            event.accept(FieldItems.MANA_WAND);
+            event.accept(FieldItems.MANA_LENS);
         }
     }
 }
