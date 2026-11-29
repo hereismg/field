@@ -19,7 +19,7 @@ public final class FieldEntities {
 
     public static final RegistryObject<EntityType<IronBall>> IRON_BALL = ENTITIES.register("iron_ball",
             () -> EntityType.Builder.<IronBall>of(IronBall::new, MobCategory.MISC)
-                    .sized(0.25f, 0.25f)
+                    .sized(0.5f, 0.5f)
                     .clientTrackingRange(4)
                     .updateInterval(2)
                     .build(ResourceKey.create(Registries.ENTITY_TYPE,

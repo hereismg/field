@@ -24,6 +24,8 @@ public final class FieldConfig {
     public static final double DEFAULT_ARROW_DENSITY = 0.15;
     public static final int DEFAULT_IRON_BALL_DAMAGE = 5;
     public static final double DEFAULT_IRON_BALL_INFLUENCE = 0.1;
+    public static final double DEFAULT_IRON_BALL_IMPACT_MULTIPLIER = 4.0;
+    public static final double DEFAULT_IRON_BALL_MIN_IMPACT_SPEED = 0.3;
 
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
@@ -68,6 +70,14 @@ public final class FieldConfig {
             .comment("铁球命中生物造成的固定伤害（点，2 点 = 1 颗心）")
             .defineInRange("ironBallDamage", DEFAULT_IRON_BALL_DAMAGE, 0, 40);
 
+    public static final ForgeConfigSpec.DoubleValue IRON_BALL_IMPACT_MULTIPLIER = BUILDER
+            .comment("放置态铁球的撞击伤害系数：伤害 = floor(速度 × 系数)，参考长矛的动能结算")
+            .defineInRange("ironBallImpactMultiplier", DEFAULT_IRON_BALL_IMPACT_MULTIPLIER, 0.0, 50.0);
+
+    public static final ForgeConfigSpec.DoubleValue IRON_BALL_MIN_IMPACT_SPEED = BUILDER
+            .comment("放置态铁球造成伤害所需的最低速度（格/tick）")
+            .defineInRange("ironBallMinImpactSpeed", DEFAULT_IRON_BALL_MIN_IMPACT_SPEED, 0.0, 5.0);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     /** 加载后的镜像值：热路径直接读字段，避免每 tick 过一遍 ConfigValue。 */
@@ -81,6 +91,8 @@ public final class FieldConfig {
     public static volatile double arrowDensity = DEFAULT_ARROW_DENSITY;
     public static volatile double ironBallFieldInfluence = DEFAULT_IRON_BALL_INFLUENCE;
     public static volatile int ironBallDamage = DEFAULT_IRON_BALL_DAMAGE;
+    public static volatile double ironBallImpactMultiplier = DEFAULT_IRON_BALL_IMPACT_MULTIPLIER;
+    public static volatile double ironBallMinImpactSpeed = DEFAULT_IRON_BALL_MIN_IMPACT_SPEED;
 
     private FieldConfig() {
     }
@@ -101,6 +113,8 @@ public final class FieldConfig {
         arrowDensity = ARROW_DENSITY.get();
         ironBallFieldInfluence = IRON_BALL_FIELD_INFLUENCE.get();
         ironBallDamage = IRON_BALL_DAMAGE.get();
+        ironBallImpactMultiplier = IRON_BALL_IMPACT_MULTIPLIER.get();
+        ironBallMinImpactSpeed = IRON_BALL_MIN_IMPACT_SPEED.get();
         FieldMod.LOGGER.info(
                 "[field] config loaded: gain={} drag={} radius={} mobs={} debug={} outline={} fill={} arrows={}",
                 gain, drag, radius, affectMobs, showDebug, outlineWidth, fillAlpha, arrowDensity);
@@ -148,6 +162,16 @@ public final class FieldConfig {
         write(IRON_BALL_DAMAGE, ironBallDamage);
     }
 
+    public static void setIronBallImpactMultiplier(double value) {
+        ironBallImpactMultiplier = clamp(value, 0.0, 50.0);
+        write(IRON_BALL_IMPACT_MULTIPLIER, ironBallImpactMultiplier);
+    }
+
+    public static void setIronBallMinImpactSpeed(double value) {
+        ironBallMinImpactSpeed = clamp(value, 0.0, 5.0);
+        write(IRON_BALL_MIN_IMPACT_SPEED, ironBallMinImpactSpeed);
+    }
+
     /** 恢复默认值（只改内存，落盘由 {@link #save()} 负责）。 */
     public static void resetToDefaults() {
         setGain(DEFAULT_GAIN);
@@ -158,6 +182,8 @@ public final class FieldConfig {
         setArrowDensity(DEFAULT_ARROW_DENSITY);
         setIronBallFieldInfluence(DEFAULT_IRON_BALL_INFLUENCE);
         setIronBallDamage(DEFAULT_IRON_BALL_DAMAGE);
+        setIronBallImpactMultiplier(DEFAULT_IRON_BALL_IMPACT_MULTIPLIER);
+        setIronBallMinImpactSpeed(DEFAULT_IRON_BALL_MIN_IMPACT_SPEED);
     }
 
     /** 写入配置文件。配置尚未加载时静默跳过。 */

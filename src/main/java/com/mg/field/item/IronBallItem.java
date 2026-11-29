@@ -1,6 +1,7 @@
 package com.mg.field.item;
 
 import com.mg.field.entity.IronBall;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Position;
 import net.minecraft.sounds.SoundEvents;
@@ -12,7 +13,9 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileItem;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * 铁球物品：右键像雪球一样扔出去。
@@ -28,6 +31,42 @@ public class IronBallItem extends Item implements ProjectileItem {
     @Override
     public Projectile asProjectile(Level level, Position pos, ItemStack stack, Direction direction) {
         return new IronBall(level, pos.x(), pos.y(), pos.z(), stack);
+    }
+
+    @Override
+    public InteractionResult useOn(UseOnContext context) {
+        Player player = context.getPlayer();
+        // 不潜行就交给 use() 去投掷
+        if (player == null || !player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
+
+        Level level = context.getLevel();
+        BlockPos pos = context.getClickedPos();
+        Direction face = context.getClickedFace();
+
+        // 方块表面中心
+        Vec3 faceCenter = Vec3.atCenterOf(pos)
+                .add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        // 球心沿法线外移一个半径，使球面正好与表面中心重合
+        Vec3 ballCenter = faceCenter.add(
+                face.getStepX() * IronBall.RADIUS,
+                face.getStepY() * IronBall.RADIUS,
+                face.getStepZ() * IronBall.RADIUS);
+
+        if (!level.isClientSide()) {
+            IronBall ball = new IronBall(level,
+                    ballCenter.x, ballCenter.y - IronBall.RADIUS, ballCenter.z,
+                    context.getItemInHand());
+            ball.setPlaced(true);
+            level.addFreshEntity(ball);
+            if (!player.getAbilities().instabuild) {
+                context.getItemInHand().shrink(1);
+            }
+            level.playSound(null, ballCenter.x, ballCenter.y, ballCenter.z,
+                    SoundEvents.STONE_PLACE, SoundSource.BLOCKS, 0.8f, 1.2f);
+        }
+        return InteractionResult.SUCCESS;
     }
 
     @Override

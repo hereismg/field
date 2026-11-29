@@ -7,12 +7,17 @@ import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldItems;
 import com.mg.field.world.FieldSampler;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -22,23 +27,34 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * 铁球：像雪球一样被扔出去，飞行途中会被场改变方向，砸中生物造成固定伤害。
+ * 铁球：既可以扔出去打人，也可以（潜行右键方块）<b>放置</b>成实体。
  *
- * <p>速度的修改必须在 {@code super.tick()} <b>之前</b>，这样本 tick 的位移就带着场的影响，
- * 而不是延迟一 tick 才生效。</p>
+ * <p>放置态有重力、有阻力、可以被玩家推开、可以被左键击飞；被场加速后
+ * 撞到生物按长矛的动能公式结算伤害：{@code floor(速度 × 系数)}。</p>
  */
 public class IronBall extends ThrowableItemProjectile {
 
-    /** 拖尾粒子的颜色（铁灰偏蓝）。 */
     private static final int TRAIL_COLOR = 0x9AA3B2;
-    /** 命中爆发的粒子颜色。 */
     private static final int HIT_COLOR = 0xFF9C6B;
-    /** 每 tick 允许的最大场加速度（格/tick²），防止大量核心叠加时把球甩飞。 */
     private static final double MAX_ACCEL = 0.12;
-    /** 速度上限（格/tick）。超过这个速度看起来就像瞬移，也会穿墙。 */
     private static final double MAX_SPEED = 2.5;
-    /** 调试日志次数上限。 */
+    public static final double RADIUS = 0.25;
+    /** 被左键击打时获得的速度（格/tick）。 */
+    private static final double HIT_KNOCKBACK = 0.8;
+    /** 放置态重力加速度（格/tick²）。 */
+    private static final double PLACED_GRAVITY = 0.04;
+    /** 放置态空气阻力。 */
+    private static final double PLACED_DRAG = 0.98;
+    /** 落地后的地面摩擦。 */
+    private static final double GROUND_FRICTION = 0.7;
+    /** 被玩家身体挤压时每 tick 获得的推速。 */
+    private static final double PLAYER_PUSH = 0.08;
     private static int debugLogs;
+    private static int placedDebugLogs;
+
+    /** 放置态必须同步到客户端，否则客户端射线打不中它。 */
+    private static final EntityDataAccessor<Boolean> DATA_PLACED =
+            SynchedEntityData.defineId(IronBall.class, EntityDataSerializers.BOOLEAN);
 
     public IronBall(EntityType<? extends IronBall> type, Level level) {
         super(type, level);
@@ -58,17 +74,105 @@ public class IronBall extends ThrowableItemProjectile {
     }
 
     @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(DATA_PLACED, false);
+    }
+
+    public boolean isPlaced() {
+        return entityData.get(DATA_PLACED);
+    }
+
+    public void setPlaced(boolean value) {
+        entityData.set(DATA_PLACED, value);
+        // 放置态同样受重力，只是刚放下时是静止的
+        setNoGravity(false);
+        if (value) {
+            setDeltaMovement(Vec3.ZERO);
+        }
+    }
+
+    // ------------------------------------------------------------------ 物理
+
+    @Override
     public void tick() {
-        // 双端都施力：只在服务端施力的话，客户端会按旧速度外推，
-        // 等 10 tick 后的位置修正一到就是"瞬移"。
+        if (isPlaced()) {
+            placedTick();
+            return;
+        }
         applyFieldForce();
         clampSpeed();
         super.tick();
 
-        // 拖尾：客户端本地粒子，位置更连续
         if (level().isClientSide() && tickCount > 1) {
             level().addParticle(new DustParticleOptions(TRAIL_COLOR, 0.6f),
                     getX(), getY(), getZ(), 0.0, 0.0, 0.0);
+        }
+    }
+
+    /**
+     * 放置态走标准实体移动：重力 + 阻力 + 碰撞。
+     *
+     * <p>不能用 {@link ThrowableItemProjectile#tick()}：它在移动前先做一次射线检测，
+     * 贴地时每 tick 都命中脚下方块，然后把位置钉回碰撞点，横向速度也会一起被吃掉。</p>
+     */
+    private void placedTick() {
+        baseTick();
+        applyFieldForce();
+        if (!level().isClientSide()) {
+            pushAwayFromPlayers();
+            damageTouchedEntities();
+        }
+        clampSpeed();
+
+        setDeltaMovement(getDeltaMovement().add(0.0, -PLACED_GRAVITY, 0.0).scale(PLACED_DRAG));
+        move(MoverType.SELF, getDeltaMovement());
+
+        if (!level().isClientSide() && placedDebugLogs < 20 && tickCount % 20 == 0) {
+            placedDebugLogs++;
+            FieldMod.LOGGER.info("[field] 放置球 tick: pos=({},{},{}) delta=({},{},{}) onGround={}",
+                    String.format("%.2f", getX()), String.format("%.2f", getY()), String.format("%.2f", getZ()),
+                    String.format("%.3f", getDeltaMovement().x),
+                    String.format("%.3f", getDeltaMovement().y),
+                    String.format("%.3f", getDeltaMovement().z), onGround());
+        }
+
+        Vec3 motion = getDeltaMovement();
+        if (onGround()) {
+            setDeltaMovement(motion.x * GROUND_FRICTION, 0.0, motion.z * GROUND_FRICTION);
+        }
+    }
+
+    /** 有速度地撞到生物时按动能结算伤害。 */
+    private void damageTouchedEntities() {
+        double speed = getDeltaMovement().length();
+        if (speed < FieldConfig.ironBallMinImpactSpeed) {
+            return;
+        }
+        float damage = (float) Math.floor(speed * FieldConfig.ironBallImpactMultiplier);
+        if (damage <= 0) {
+            return;
+        }
+        for (Entity target : level().getEntities(this, getBoundingBox().inflate(0.05))) {
+            if (target instanceof LivingEntity living && !target.isSpectator()) {
+                living.hurt(damageSources().thrown(this, getOwner()), damage);
+                setDeltaMovement(getDeltaMovement().scale(-0.4));
+                burst();
+                break;
+            }
+        }
+    }
+
+    /** 玩家碰到球时把它挤开（服务端结算）。 */
+    private void pushAwayFromPlayers() {
+        for (Player player : level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(0.05))) {
+            Vec3 diff = position().subtract(player.position());
+            double horizontal = Math.hypot(diff.x, diff.z);
+            if (horizontal < 1.0E-3) {
+                continue;
+            }
+            setDeltaMovement(getDeltaMovement().add(
+                    diff.x / horizontal * PLAYER_PUSH, 0.0, diff.z / horizontal * PLAYER_PUSH));
         }
     }
 
@@ -102,6 +206,99 @@ public class IronBall extends ThrowableItemProjectile {
         }
     }
 
+    // ------------------------------------------------------------------ 交互
+
+    /** 放置态参与实体碰撞，可以被踩。 */
+    @Override
+    public boolean canBeCollidedWith(Entity other) {
+        return isPlaced();
+    }
+
+    /** 参照 AbstractBoat.canVehicleCollide：对方可碰撞或可推动，且不是同车乘客。 */
+    @Override
+    public boolean canCollideWith(Entity other) {
+        if (!isPlaced()) {
+            return false;
+        }
+        return (other.canBeCollidedWith(this) || other.isPushable())
+                && !isPassengerOfSameVehicle(other);
+    }
+
+    /** 放置态可以被玩家推开。 */
+    @Override
+    public boolean isPushable() {
+        return isPlaced();
+    }
+
+    @Override
+    public void push(Vec3 vec) {
+        if (isPlaced()) {
+            super.push(vec);
+        }
+    }
+
+    @Override
+    public void push(Entity entity) {
+        if (isPlaced()) {
+            super.push(entity);
+        }
+    }
+
+    /** 放置态可以被左键打中（客户端射线也要能命中）。 */
+    @Override
+    public boolean isPickable() {
+        return isPlaced();
+    }
+
+    /** 原版给可拾取弹射物留了 1 格容差，会导致准星偏一点也能打中；放置态不需要。 */
+    @Override
+    public float getPickRadius() {
+        return isPlaced() ? 0.0F : super.getPickRadius();
+    }
+
+    /** 潜行右键把它捡起来。 */
+    @Override
+    public net.minecraft.world.InteractionResult interact(Player player,
+                                                           net.minecraft.world.InteractionHand hand,
+                                                           Vec3 location) {
+        if (!isPlaced() || level().isClientSide() || !player.isShiftKeyDown()) {
+            return net.minecraft.world.InteractionResult.PASS;
+        }
+        ItemStack stack = new ItemStack(FieldItems.IRON_BALL.get());
+        if (!player.getInventory().add(stack)) {
+            level().addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level(), getX(), getY() + 0.5, getZ(), stack));
+        }
+        level().playSound(null, getX(), getY(), getZ(),
+                SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.6f, 1.4f);
+        discard();
+        return net.minecraft.world.InteractionResult.SUCCESS;
+    }
+
+    /** 被玩家左键击打时，沿玩家→球的方向被推开。 */
+    @Override
+    public boolean hurtServer(ServerLevel serverLevel,
+                              net.minecraft.world.damagesource.DamageSource source, float amount) {
+        if (!isPlaced()) {
+            return false;
+        }
+        Entity attacker = source.getEntity();
+        Vec3 dir = attacker != null
+                ? position().subtract(attacker.position())
+                : getDeltaMovement().reverse();
+        if (dir.lengthSqr() < 1.0E-4) {
+            dir = new Vec3(0.0, 1.0, 0.0);
+        }
+        setDeltaMovement(dir.normalize().scale(HIT_KNOCKBACK));
+        FieldMod.LOGGER.info("[field] 放置球被击打: dir=({},{},{}) 速度={}",
+                String.format("%.2f", dir.x), String.format("%.2f", dir.y), String.format("%.2f", dir.z),
+                String.format("%.2f", getDeltaMovement().length()));
+        level().playSound(null, getX(), getY(), getZ(),
+                SoundEvents.STONE_HIT, SoundSource.NEUTRAL, 0.8f, 1.2f);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ 命中
+
     @Override
     protected void onHitEntity(EntityHitResult result) {
         super.onHitEntity(result);
@@ -109,6 +306,18 @@ public class IronBall extends ThrowableItemProjectile {
             return;
         }
         Entity target = result.getEntity();
+        if (isPlaced()) {
+            double speed = getDeltaMovement().length();
+            if (speed >= FieldConfig.ironBallMinImpactSpeed) {
+                float damage = (float) Math.floor(speed * FieldConfig.ironBallImpactMultiplier);
+                if (damage > 0) {
+                    target.hurt(damageSources().thrown(this, getOwner()), damage);
+                }
+            }
+            setDeltaMovement(getDeltaMovement().scale(-0.4));
+            burst();
+            return;
+        }
         target.hurt(damageSources().thrown(this, getOwner()), (float) FieldConfig.ironBallDamage);
         level().playSound(null, getX(), getY(), getZ(),
                 SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.6f, 1.4f);
@@ -120,8 +329,16 @@ public class IronBall extends ThrowableItemProjectile {
         if (level().isClientSide()) {
             return;
         }
+        if (isPlaced()) {
+            // 不要再手动清零速度：贴地时这个分支每 tick 都会触发，
+            // 会把左键/推挤给的速度直接抹掉。垂直方向由原版碰撞解算。
+            if (result.getType() == HitResult.Type.BLOCK
+                    && getDeltaMovement().length() > 0.5) {
+                burst();
+            }
+            return;
+        }
         burst();
-        // 命中任何东西都直接消失
         discard();
     }
 
@@ -132,5 +349,19 @@ public class IronBall extends ThrowableItemProjectile {
         }
         level().playSound(null, getX(), getY(), getZ(),
                 SoundEvents.STONE_BREAK, SoundSource.NEUTRAL, 0.7f, 1.3f);
+    }
+
+    // ------------------------------------------------------------------ 存档
+
+    @Override
+    public void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putBoolean("Placed", isPlaced());
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.world.level.storage.ValueInput input) {
+        super.readAdditionalSaveData(input);
+        setPlaced(input.getBooleanOr("Placed", false));
     }
 }
