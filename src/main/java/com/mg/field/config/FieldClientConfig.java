@@ -32,12 +32,27 @@ public final class FieldClientConfig {
             .comment("显示场向量箭头")
             .define("lensArrows", true);
 
+    public static final ForgeConfigSpec.IntValue MAX_CELLS = BUILDER
+            .comment("场可视化最多合并多少个格子，超出会被截断（表现为线框缺失）")
+            .defineInRange("maxCells", 48000, 1000, 200000);
+
+    public static final ForgeConfigSpec.IntValue MAX_FACES = BUILDER
+            .comment("场可视化最多绘制多少个表面")
+            .defineInRange("maxFaces", 20000, 1000, 200000);
+
+    public static final ForgeConfigSpec.IntValue MAX_EDGES = BUILDER
+            .comment("场可视化最多绘制多少条折边")
+            .defineInRange("maxEdges", 24000, 1000, 200000);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     public static volatile boolean frame = true;
     public static volatile boolean faces = true;
     public static volatile boolean arrows = true;
     public static volatile boolean throughBlocks = true;
+    public static volatile int maxCells = 48000;
+    public static volatile int maxFaces = 20000;
+    public static volatile int maxEdges = 24000;
 
     private FieldClientConfig() {
     }
@@ -51,6 +66,9 @@ public final class FieldClientConfig {
         faces = LENS_FACES.get();
         arrows = LENS_ARROWS.get();
         throughBlocks = LENS_THROUGH.get();
+        maxCells = MAX_CELLS.get();
+        maxFaces = MAX_FACES.get();
+        maxEdges = MAX_EDGES.get();
     }
 
     public static void setFrame(boolean value) {

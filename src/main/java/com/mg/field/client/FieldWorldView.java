@@ -44,9 +44,6 @@ public final class FieldWorldView {
 
     private static final int SEARCH_RADIUS = 100;
     private static final int MAX_CORES = 48;
-    private static final int MAX_CELLS = 24000;
-    private static final int MAX_FACES = 6000;
-    private static final int MAX_EDGES = 8000;
     private static final int MAX_ARROWS = 1200;
     private static final int RESCAN_TICKS = 40;
     private static final double RESCAN_DISTANCE = 16.0;
@@ -285,11 +282,12 @@ public final class FieldWorldView {
             int cx = core.pos().getX();
             int cy = core.pos().getY();
             int cz = core.pos().getZ();
+            cellLoop:
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dy = -radius; dy <= radius; dy++) {
                     for (int dz = -radius; dz <= radius; dz++) {
-                        if (map.size() >= MAX_CELLS) {
-                            break;
+                        if (map.size() >= FieldClientConfig.maxCells) {
+                            break cellLoop;
                         }
                         map.merge(BlockPos.asLong(cx + dx, cy + dy, cz + dz), 1, Integer::sum);
                     }
@@ -309,7 +307,7 @@ public final class FieldWorldView {
 
             cellList.add(new Cell(x, y, z, count));
             for (Direction dir : Direction.values()) {
-                if (faceList.size() >= MAX_FACES) {
+                if (faceList.size() >= FieldClientConfig.maxFaces) {
                     break;
                 }
                 long neighbour = BlockPos.asLong(
@@ -343,13 +341,24 @@ public final class FieldWorldView {
                 }
                 if (draw) {
                     edgeSet.add(edgeFor(face, perp));
-                    if (edgeSet.size() >= MAX_EDGES) {
+                    if (edgeSet.size() >= FieldClientConfig.maxEdges) {
                         break;
                     }
                 }
             }
         }
         edges = new ArrayList<>(edgeSet);
+
+        boolean truncated = map.size() >= FieldClientConfig.maxCells
+                || faceList.size() >= FieldClientConfig.maxFaces
+                || edgeSet.size() >= FieldClientConfig.maxEdges;
+        if (truncated) {
+            FieldMod.LOGGER.warn(
+                    "[field] 场可视化被上限截断：格 {}/{}，面 {}/{}，边 {}/{}（可在 field-client.toml 调大）",
+                    map.size(), FieldClientConfig.maxCells,
+                    faceList.size(), FieldClientConfig.maxFaces,
+                    edgeSet.size(), FieldClientConfig.maxEdges);
+        }
     }
 
     /** 计算某个面在某个方向上的那条边。 */
