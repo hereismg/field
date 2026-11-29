@@ -3,20 +3,19 @@ package com.mg.field.client;
 import com.mg.field.FieldMod;
 import com.mg.field.config.FieldConfig;
 import com.mg.field.core.FieldSpec;
-import com.mg.field.core.Vec2;
+import com.mg.field.core.Vec3f;
 import com.mg.field.registry.FieldBlock;
 import com.mg.field.registry.FieldItems;
 import com.mg.field.world.FieldSampler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.SimpleGizmoCollector;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
@@ -24,43 +23,45 @@ import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * 戴上「场域目镜」后看到的世界内可视化。
  *
- * <p>内容：附近 {@link #SEARCH_RADIUS} 格内所有场核心，各画一个 <b>立体范围盒</b>
- * （7×7×3，对应水平半径与垂直 ±1 层），盒内画方向箭头表示场向量，颜色随 |A| 变化。</p>
+ * <p>场是立体的（{@code (2r+1)³}，默认 7×7×7），所以可视化也是立体的：
+ * 把所有核心的三维覆盖格合并成一张表，只画<b>并集的表面</b>，重叠区按层数着色。</p>
  *
- * <p>刷新节奏分两层：</p>
- * <ul>
- *   <li>{@code ClientTickEvent}（20Hz）：扫区块找场核心、撒粒子；</li>
- *   <li>{@code RenderTickEvent.Post}（每帧）：提交 gizmo。按 tick 提交会变成 20Hz 频闪。</li>
- * </ul>
+ * <p>线框只画"折边"：两个相邻面共面时跳过，所以 7×7×7 的方块看起来就是一个干净的立方体框，
+ * 而不是 7×7 的网格。</p>
  */
 @Mod.EventBusSubscriber(modid = FieldMod.MODID, value = Dist.CLIENT)
 public final class FieldWorldView {
 
-    /** 显示范围：玩家周围多少格内的场核心。 */
     private static final int SEARCH_RADIUS = 100;
-    /** 最多画多少个范围盒，防止范围里有几十个核心时卡死。 */
-    private static final int MAX_BOXES = 48;
-    /** 箭头只给最近的这么多个核心画，同样是为了控制 gizmo 数量。 */
-    private static final int MAX_ARROW_CORES = 8;
-    /** 多少 tick 重扫一次区块。 */
+    private static final int MAX_CORES = 48;
+    private static final int MAX_CELLS = 24000;
+    private static final int MAX_FACES = 6000;
+    private static final int MAX_EDGES = 8000;
+    private static final int MAX_ARROWS = 1200;
     private static final int RESCAN_TICKS = 40;
-    /** 玩家移动超过这个距离就提前重扫。 */
     private static final double RESCAN_DISTANCE = 16.0;
-    /** 保持时长（ms）。每帧重发，这里只兜底帧抖动。 */
     private static final int PERSIST_MS = 50;
 
-    private static final int COLOR_DIM = 0x3E7A52;
-    private static final int COLOR_MID = 0x68C586;
-    private static final int COLOR_HOT = 0xFFC66B;
-    private static final int COLOR_FRAME = 0x9D86E0;
+    private static final int COLOR_1 = 0x8C6FD6;
+    private static final int COLOR_2 = 0xE08A3C;
+    private static final int COLOR_3 = 0xD9534F;
+    private static final int COLOR_EDGE = 0xFFE0D4FF;
+    private static final int COLOR_CORE = 0xFF9D86E0;
 
     private static List<Core> cores = List.of();
+    private static Map<Long, Integer> coverage = Map.of();
+    private static List<Face> faces = List.of();
+    private static List<Edge> edges = List.of();
+    private static List<Cell> cells = List.of();
     private static int rescanCountdown;
     private static Vec3 lastScanPos = Vec3.ZERO;
     private static int tickCounter;
@@ -73,6 +74,16 @@ public final class FieldWorldView {
     private record Core(BlockPos pos, FieldSpec spec) {
     }
 
+    private record Face(int x, int y, int z, Direction dir, int count) {
+    }
+
+    /** 一条折边（端点已按字典序归一化，方便去重）。 */
+    private record Edge(int x1, int y1, int z1, int x2, int y2, int z2) {
+    }
+
+    private record Cell(int x, int y, int z, int count) {
+    }
+
     // ------------------------------------------------------------------ 每 tick
 
     @SubscribeEvent
@@ -81,7 +92,7 @@ public final class FieldWorldView {
         Player player = minecraft.player;
         if (player == null || minecraft.level == null
                 || !player.getItemBySlot(EquipmentSlot.HEAD).is(FieldItems.FIELD_GOGGLES.get())) {
-            cores = List.of();
+            clear();
             return;
         }
 
@@ -92,25 +103,33 @@ public final class FieldWorldView {
                 || pos.distanceToSqr(lastScanPos) > RESCAN_DISTANCE * RESCAN_DISTANCE;
         if (needScan) {
             cores = scan(minecraft, player.blockPosition());
+            build();
             lastScanPos = pos;
             rescanCountdown = RESCAN_TICKS;
-            if (!reportedState && !cores.isEmpty()) {
+            if (!reportedState && !coverage.isEmpty()) {
                 reportedState = true;
-                FieldMod.LOGGER.info("[field] 场可视化：{} 格内发现 {} 个场核心", SEARCH_RADIUS, cores.size());
+                FieldMod.LOGGER.info(
+                        "[field] 场可视化：{} 格内 {} 个核心，合并 {} 格，表面 {} 面，折边 {} 条",
+                        SEARCH_RADIUS, cores.size(), coverage.size(), faces.size(), edges.size());
             }
         }
 
-        if (!cores.isEmpty() && tickCounter % 6 == 0) {
+        if (!coverage.isEmpty() && tickCounter % 6 == 0) {
             for (Core core : cores) {
-                if (core.pos().distSqr(player.blockPosition()) > 32 * 32) {
-                    continue;
-                }
                 minecraft.level.addParticle(
-                        new DustParticleOptions(COLOR_MID, 0.8f),
+                        new DustParticleOptions(COLOR_CORE, 0.8f),
                         core.pos().getX() + 0.5, core.pos().getY() + 1.2, core.pos().getZ() + 0.5,
                         0.0, 0.01, 0.0);
             }
         }
+    }
+
+    private static void clear() {
+        cores = List.of();
+        coverage = Map.of();
+        faces = List.of();
+        edges = List.of();
+        cells = List.of();
     }
 
     // ------------------------------------------------------------------ 每帧
@@ -118,14 +137,13 @@ public final class FieldWorldView {
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        List<Core> snapshot = cores;
-        if (snapshot.isEmpty() || minecraft.level == null || minecraft.player == null) {
+        if (faces.isEmpty() || minecraft.level == null || minecraft.player == null) {
             return;
         }
 
         SimpleGizmoCollector collector = new SimpleGizmoCollector();
         try (var ignored = Gizmos.withCollector(collector)) {
-            draw(minecraft, snapshot);
+            draw(minecraft);
         } catch (RuntimeException e) {
             if (!reportedFailure) {
                 reportedFailure = true;
@@ -144,73 +162,232 @@ public final class FieldWorldView {
         }
     }
 
-    private static void draw(Minecraft minecraft, List<Core> snapshot) {
-        int radius = FieldConfig.radius;
-        Vec3 eye = minecraft.player.getEyePosition();
+    private static void draw(Minecraft minecraft) {
+        int baseAlpha = FieldConfig.fillAlpha;
+        float width = (float) FieldConfig.outlineWidth;
 
-        List<Core> nearest = new ArrayList<>(snapshot);
-        nearest.sort(Comparator.comparingDouble(c -> c.pos().distToCenterSqr(eye)));
-
-        int boxes = Math.min(nearest.size(), MAX_BOXES);
-        int arrowCores = Math.min(nearest.size(), MAX_ARROW_CORES);
-
-        for (int i = 0; i < boxes; i++) {
-            Core core = nearest.get(i);
-            BlockPos pos = core.pos();
-
-            // 立体范围盒：水平 2r+1，垂直 ±1 层
-            double x0 = pos.getX() - radius;
-            double x1 = pos.getX() + radius + 1;
-            double z0 = pos.getZ() - radius;
-            double z1 = pos.getZ() + radius + 1;
-            double y0 = pos.getY() - 1;
-            double y1 = pos.getY() + 2;
-
-            // 填充面 + 描边都走"始终置顶"，把它们放进同一个叠加层，避免半透明面排序闪烁。
-            // 粗细与透明度由配置页控制。
-            AABB box = new AABB(x0, y0, z0, x1, y1, z1);
-            int fillAlpha = FieldConfig.fillAlpha;
-            if (fillAlpha > 0) {
-                Gizmos.cuboid(box, GizmoStyle.fill((fillAlpha << 24) | COLOR_FRAME))
-                        .setAlwaysOnTop()
-                        .persistForMillis(PERSIST_MS);
-            }
-            Gizmos.cuboid(box, GizmoStyle.stroke(0xFFA98CFF, (float) FieldConfig.outlineWidth))
-                    .setAlwaysOnTop()
-                    .persistForMillis(PERSIST_MS);
-
-            // 场核心本体：再套一圈更亮的粗框，方便找到中心
-            Gizmos.cuboid(pos, GizmoStyle.stroke(0xFFE8DCFF, 0.09f))
-                    .setAlwaysOnTop()
-                    .persistForMillis(PERSIST_MS);
-
-            if (i >= arrowCores) {
-                continue;
-            }
-
-            // 盒内箭头：只画在核心所在层，按半径决定采样步长
-            int step = Math.max(2, radius / 2);
-            for (int dx = -radius; dx <= radius; dx += step) {
-                for (int dz = -radius; dz <= radius; dz += step) {
-                    double cx = pos.getX() + 0.5 + dx;
-                    double cz = pos.getZ() + 0.5 + dz;
-                    Vec2 field = evaluate(snapshot, cx, cz);
-                    float m = field.length();
-                    if (m < 0.03f) {
-                        continue;
-                    }
-                    double len = Math.min(0.7, 0.35 * m);
-                    Vec3 from = new Vec3(cx, pos.getY() + 0.55, cz);
-                    Vec3 to = from.add(field.x() / m * len, 0.0, field.y() / m * len);
-                    Gizmos.arrow(from, to, 0xFF000000 | colorOf(m)).persistForMillis(PERSIST_MS);
+        // 1. 表面填充
+        for (Face face : faces) {
+            int alpha = Math.min(255, baseAlpha + (face.count() - 1) * 24);
+            int argb = (alpha << 24) | colorOf(face.count());
+            Vec3 a;
+            Vec3 b;
+            double x = face.x();
+            double y = face.y();
+            double z = face.z();
+            switch (face.dir()) {
+                case UP -> {
+                    a = new Vec3(x, y + 1, z);
+                    b = new Vec3(x + 1, y + 1, z + 1);
+                }
+                case DOWN -> {
+                    a = new Vec3(x, y, z);
+                    b = new Vec3(x + 1, y, z + 1);
+                }
+                case NORTH -> {
+                    a = new Vec3(x, y, z);
+                    b = new Vec3(x + 1, y + 1, z);
+                }
+                case SOUTH -> {
+                    a = new Vec3(x, y, z + 1);
+                    b = new Vec3(x + 1, y + 1, z + 1);
+                }
+                case WEST -> {
+                    a = new Vec3(x, y, z);
+                    b = new Vec3(x, y + 1, z + 1);
+                }
+                default -> {
+                    a = new Vec3(x + 1, y, z);
+                    b = new Vec3(x + 1, y + 1, z + 1);
                 }
             }
+            Gizmos.rect(a, b, face.dir(), GizmoStyle.fill(argb))
+                    .setAlwaysOnTop()
+                    .persistForMillis(PERSIST_MS);
+        }
+
+        // 2. 折边线框
+        for (Edge edge : edges) {
+            Gizmos.line(
+                            new Vec3(edge.x1(), edge.y1(), edge.z1()),
+                            new Vec3(edge.x2(), edge.y2(), edge.z2()),
+                            COLOR_EDGE,
+                            width)
+                    .setAlwaysOnTop()
+                    .persistForMillis(PERSIST_MS);
+        }
+
+        // 3. 箭头：全区域，按密度抽样
+        double density = FieldConfig.arrowDensity;
+        int arrows = 0;
+        for (Cell cell : cells) {
+            if (!picked(cell, density)) {
+                continue;
+            }
+            Vec3f field = evaluate(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
+            float m = field.length();
+            if (m < 0.03f) {
+                continue;
+            }
+            double len = Math.min(0.55, 0.35 * m);
+            Vec3 from = new Vec3(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
+            Vec3 to = from.add(field.x() / m * len, field.y() / m * len, field.z() / m * len);
+            Gizmos.arrow(from, to, 0xFF000000 | colorOf(cell.count()))
+                    .setAlwaysOnTop()
+                    .persistForMillis(PERSIST_MS);
+            if (++arrows >= MAX_ARROWS) {
+                break;
+            }
+        }
+
+        // 4. 核心本体
+        for (Core core : cores) {
+            Gizmos.cuboid(core.pos(), GizmoStyle.stroke(COLOR_CORE, 0.06f))
+                    .setAlwaysOnTop()
+                    .persistForMillis(PERSIST_MS);
         }
     }
 
-    // ------------------------------------------------------------------ 数据
+    /** 用格坐标做确定性哈希，密度变化时不会闪烁。 */
+    private static boolean picked(Cell cell, double density) {
+        if (density <= 0.0) {
+            return false;
+        }
+        if (density >= 1.0) {
+            return true;
+        }
+        int hash = (cell.x() * 73856093) ^ (cell.y() * 19349663) ^ (cell.z() * 83492791);
+        return ((hash & 0xFFFF) / 65535.0) < density;
+    }
 
-    /** 扫附近已加载区块里的场方块。 */
+    private static void build() {
+        int radius = FieldConfig.radius;
+        Map<Long, Integer> map = new HashMap<>();
+        for (Core core : cores) {
+            int cx = core.pos().getX();
+            int cy = core.pos().getY();
+            int cz = core.pos().getZ();
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dy = -radius; dy <= radius; dy++) {
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        if (map.size() >= MAX_CELLS) {
+                            break;
+                        }
+                        map.merge(BlockPos.asLong(cx + dx, cy + dy, cz + dz), 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        coverage = map;
+
+        List<Face> faceList = new ArrayList<>();
+        List<Cell> cellList = new ArrayList<>();
+        for (Map.Entry<Long, Integer> entry : map.entrySet()) {
+            long key = entry.getKey();
+            int x = BlockPos.getX(key);
+            int y = BlockPos.getY(key);
+            int z = BlockPos.getZ(key);
+            int count = entry.getValue();
+
+            cellList.add(new Cell(x, y, z, count));
+            for (Direction dir : Direction.values()) {
+                if (faceList.size() >= MAX_FACES) {
+                    break;
+                }
+                long neighbour = BlockPos.asLong(
+                        x + dir.getStepX(), y + dir.getStepY(), z + dir.getStepZ());
+                if (!map.containsKey(neighbour)) {
+                    faceList.add(new Face(x, y, z, dir, count));
+                }
+            }
+        }
+        faces = faceList;
+        cells = cellList;
+
+        // 折边：只保留"两个相邻面不共面"的边
+        Set<Edge> edgeSet = new HashSet<>();
+        for (Face face : faces) {
+            for (Direction perp : Direction.values()) {
+                if (perp.getAxis() == face.dir().getAxis()) {
+                    continue;
+                }
+                int nx = face.x() + perp.getStepX();
+                int ny = face.y() + perp.getStepY();
+                int nz = face.z() + perp.getStepZ();
+                boolean draw;
+                if (!map.containsKey(BlockPos.asLong(nx, ny, nz))) {
+                    draw = true;
+                } else {
+                    draw = map.containsKey(BlockPos.asLong(
+                            nx + face.dir().getStepX(),
+                            ny + face.dir().getStepY(),
+                            nz + face.dir().getStepZ()));
+                }
+                if (draw) {
+                    edgeSet.add(edgeFor(face, perp));
+                    if (edgeSet.size() >= MAX_EDGES) {
+                        break;
+                    }
+                }
+            }
+        }
+        edges = new ArrayList<>(edgeSet);
+    }
+
+    /** 计算某个面在某个方向上的那条边。 */
+    private static Edge edgeFor(Face face, Direction perp) {
+        int[] a = {face.x(), face.y(), face.z()};
+        int dAxis = face.dir().getAxis().ordinal();
+        int pAxis = perp.getAxis().ordinal();
+        int freeAxis = 3 - dAxis - pAxis;
+
+        a[dAxis] += face.dir().getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+        a[pAxis] += perp.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+
+        int[] b = a.clone();
+        b[freeAxis] += 1;
+
+        // 归一化端点顺序，保证同一条边只出现一次
+        if (lessOrEqual(a, b)) {
+            return new Edge(a[0], a[1], a[2], b[0], b[1], b[2]);
+        }
+        return new Edge(b[0], b[1], b[2], a[0], a[1], a[2]);
+    }
+
+    private static boolean lessOrEqual(int[] a, int[] b) {
+        for (int i = 0; i < 3; i++) {
+            if (a[i] != b[i]) {
+                return a[i] < b[i];
+            }
+        }
+        return true;
+    }
+
+    private static Vec3f evaluate(double x, double y, double z) {
+        float fx = 0f;
+        float fy = 0f;
+        float fz = 0f;
+        for (Core core : cores) {
+            Vec3f c = FieldSampler.contribution(core.spec(),
+                    core.pos().getX() + 0.5 - x,
+                    core.pos().getY() + 0.5 - y,
+                    core.pos().getZ() + 0.5 - z);
+            fx += c.x();
+            fy += c.y();
+            fz += c.z();
+        }
+        return new Vec3f(fx, fy, fz);
+    }
+
+    private static int colorOf(int count) {
+        if (count <= 1) {
+            return COLOR_1;
+        }
+        return count == 2 ? COLOR_2 : COLOR_3;
+    }
+
+    // ------------------------------------------------------------------ 扫描
+
     private static List<Core> scan(Minecraft minecraft, BlockPos center) {
         int chunkRadius = (SEARCH_RADIUS + 15) / 16;
         int originChunkX = center.getX() >> 4;
@@ -220,12 +397,7 @@ public final class FieldWorldView {
 
         for (int cx = originChunkX - chunkRadius; cx <= originChunkX + chunkRadius; cx++) {
             for (int cz = originChunkZ - chunkRadius; cz <= originChunkZ + chunkRadius; cz++) {
-                LevelChunk chunk;
-                try {
-                    chunk = minecraft.level.getChunkSource().getChunk(cx, cz, false);
-                } catch (RuntimeException e) {
-                    continue;
-                }
+                var chunk = minecraft.level.getChunkSource().getChunk(cx, cz, false);
                 if (chunk == null) {
                     continue;
                 }
@@ -233,45 +405,15 @@ public final class FieldWorldView {
                         (state, pos) -> state.getBlock() instanceof FieldBlock,
                         (pos, state) -> {
                             if (pos.distSqr(center) <= limitSq) {
-                                found.add(new Core(pos.immutable(), ((FieldBlock) state.getBlock()).kind().spec()));
+                                found.add(new Core(pos.immutable(),
+                                        ((FieldBlock) state.getBlock()).kind().spec()));
                             }
                         });
-                if (found.size() > MAX_BOXES * 4) {
+                if (found.size() > MAX_CORES) {
                     return found;
                 }
             }
         }
         return found;
-    }
-
-    private static Vec2 evaluate(List<Core> snapshot, double x, double z) {
-        float fx = 0f;
-        float fz = 0f;
-        for (Core core : snapshot) {
-            Vec2 c = FieldSampler.contribution(core.spec(), core.pos().getX() + 0.5 - x, core.pos().getZ() + 0.5 - z);
-            fx += c.x();
-            fz += c.y();
-        }
-        return new Vec2(fx, fz);
-    }
-
-    private static int colorOf(float m) {
-        if (m <= 1f) {
-            return lerp(COLOR_DIM, COLOR_MID, m);
-        }
-        return lerp(COLOR_MID, COLOR_HOT, Math.min(1f, m - 1f));
-    }
-
-    private static int lerp(int a, int b, float t) {
-        int ar = (a >> 16) & 0xFF;
-        int ag = (a >> 8) & 0xFF;
-        int ab = a & 0xFF;
-        int br = (b >> 16) & 0xFF;
-        int bg = (b >> 8) & 0xFF;
-        int bb = b & 0xFF;
-        int r = (int) (ar + (br - ar) * t);
-        int g = (int) (ag + (bg - ag) * t);
-        int bl = (int) (ab + (bb - ab) * t);
-        return (r << 16) | (g << 8) | bl;
     }
 }

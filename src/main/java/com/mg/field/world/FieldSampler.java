@@ -2,7 +2,7 @@ package com.mg.field.world;
 
 import com.mg.field.config.FieldConfig;
 import com.mg.field.core.FieldSpec;
-import com.mg.field.core.Vec2;
+import com.mg.field.core.Vec3f;
 import com.mg.field.registry.FieldBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -11,16 +11,12 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * 场的采样入口：把"世界里有哪些场方块"翻译成"这一点的 A / B 值"。
  *
- * <p>和 Python demo 的 {@code field_at_point} 一致：遍历附近的场方块，
- * 按各自 {@link FieldSpec} 求贡献再相加。场是方块布局的纯函数，
- * 所以不做缓存、不存档、也不走网络同步。</p>
+ * <p>场是<b>立体</b>的：覆盖范围是 {@code (2r+1)³} 的立方体（默认 7×7×7），
+ * 向量是三维的，指向方块中心。判距用三维切比雪夫距离，强度用三维欧氏距离。</p>
  *
- * <p>范围是"水平 7×7（切比雪夫半径 3）+ 垂直 ±1 层"，向量只有 X/Z 分量。</p>
+ * <p>和 demo 一样：所有贡献逐格相加，场是方块布局的纯函数，不做缓存、不走网络同步。</p>
  */
 public final class FieldSampler {
-
-    /** 垂直方向覆盖的层数：方块所在层 ±1。 */
-    public static final int VERTICAL_RANGE = 1;
 
     /** 距方块中心多近开始软化（格）。方向在中心没有定义。 */
     public static final float SOFTEN_RADIUS = 0.7f;
@@ -29,66 +25,53 @@ public final class FieldSampler {
     }
 
     /** 一次采样的结果。 */
-    public record Sample(Vec2 vector, float scalar) {
+    public record Sample(Vec3f vector, float scalar) {
     }
 
     /**
-     * 在连续坐标 {@code (x, y, z)} 处采样。
+     * 在连续坐标处采样。
      *
-     * @return 向量场 A（水平分量）与标量场 B（0..1）
+     * @return 向量场 A（三维）与标量场 B（0..1）
      */
     public static Sample sample(Level level, double x, double y, double z) {
         BlockPos mid = BlockPos.containing(x, y, z);
         int radius = FieldConfig.radius;
 
         float fx = 0f;
+        float fy = 0f;
         float fz = 0f;
         double scalar = 0.0;
 
         for (BlockPos cursor : BlockPos.betweenClosed(
-                mid.offset(-radius, -VERTICAL_RANGE, -radius),
-                mid.offset(radius, VERTICAL_RANGE, radius))) {
+                mid.offset(-radius, -radius, -radius),
+                mid.offset(radius, radius, radius))) {
             BlockState state = level.getBlockState(cursor);
             if (!(state.getBlock() instanceof FieldBlock block)) {
-                continue;
-            }
-            if (Math.abs(cursor.getY() - mid.getY()) > VERTICAL_RANGE) {
                 continue;
             }
 
             FieldSpec spec = block.kind().spec();
             double dx = cursor.getX() + 0.5 - x;
+            double dy = cursor.getY() + 0.5 - y;
             double dz = cursor.getZ() + 0.5 - z;
-            double dist = Math.hypot(dx, dz);
 
             if (spec.mode() == FieldSpec.Mode.SCALAR) {
+                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
                 scalar += spec.gain() * weight(spec, dist, radius);
                 continue;
             }
-            if (dist < 1e-6) {
-                continue;
-            }
-            // 和 demo 一样：先按切比雪夫距离判断是否在覆盖范围内（半径由配置页控制）
-            if (Math.max(Math.abs(dx), Math.abs(dz)) > radius + 0.5) {
-                continue;
-            }
 
-            double magnitude = spec.gain() * weight(spec, dist, radius) * spec.sign();
-            if (spec.mode() == FieldSpec.Mode.TANGENTIAL) {
-                // 逆时针切向，与格点规则一致
-                fx += (float) (dz / dist * magnitude);
-                fz += (float) (-dx / dist * magnitude);
-            } else {
-                fx += (float) (dx / dist * magnitude);
-                fz += (float) (dz / dist * magnitude);
-            }
+            Vec3f c = contribution(spec, dx, dy, dz);
+            fx += c.x();
+            fy += c.y();
+            fz += c.z();
         }
 
-        return new Sample(new Vec2(fx, fz), (float) Math.min(1.0, Math.max(0.0, scalar)));
+        return new Sample(new Vec3f(fx, fy, fz), (float) Math.min(1.0, Math.max(0.0, scalar)));
     }
 
     /** 只要向量场的便捷入口。 */
-    public static Vec2 vectorAt(Level level, double x, double y, double z) {
+    public static Vec3f vectorAt(Level level, double x, double y, double z) {
         return sample(level, x, y, z).vector();
     }
 
@@ -98,35 +81,45 @@ public final class FieldSampler {
     }
 
     /**
-     * 单个源对某一点的水平贡献（不含垂直范围判断）。
+     * 单个源对某一点的贡献。
      *
      * <p>给可视化用：一帧只收集一次源方块，然后对每个显示格调用它，
      * 避免每格都重新扫一遍世界。</p>
      *
-     * @param spec 源的规则
-     * @param dx   方块中心 − 采样点 的 X
-     * @param dz   方块中心 − 采样点 的 Z
+     * @param dx 方块中心 − 采样点的 X（dy、dz 同理）
      */
-    public static Vec2 contribution(FieldSpec spec, double dx, double dz) {
+    public static Vec3f contribution(FieldSpec spec, double dx, double dy, double dz) {
         if (spec.mode() == FieldSpec.Mode.SCALAR) {
-            return Vec2.ZERO;
+            return Vec3f.ZERO;
         }
-        double dist = Math.hypot(dx, dz);
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (dist < 1e-6) {
-            return Vec2.ZERO;
+            return Vec3f.ZERO;
         }
+
         int radius = FieldConfig.radius;
-        if (Math.max(Math.abs(dx), Math.abs(dz)) > radius + 0.5) {
-            return Vec2.ZERO;
+        if (Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))) > radius + 0.5) {
+            return Vec3f.ZERO;
         }
+
         double magnitude = spec.gain() * weight(spec, dist, radius) * spec.sign();
         if (spec.mode() == FieldSpec.Mode.TANGENTIAL) {
-            return new Vec2((float) (dz / dist * magnitude), (float) (-dx / dist * magnitude));
+            // 绕 Y 轴旋转：水平面内切向
+            double horizontal = Math.hypot(dx, dz);
+            if (horizontal < 1e-6) {
+                return Vec3f.ZERO;
+            }
+            return new Vec3f(
+                    (float) (dz / horizontal * magnitude),
+                    0f,
+                    (float) (-dx / horizontal * magnitude));
         }
-        return new Vec2((float) (dx / dist * magnitude), (float) (dz / dist * magnitude));
+        return new Vec3f(
+                (float) (dx / dist * magnitude),
+                (float) (dy / dist * magnitude),
+                (float) (dz / dist * magnitude));
     }
 
-    /** 所有已知种类的最大覆盖半径，决定扫描方框的大小。 */
     private static double weight(FieldSpec spec, double d, int radius) {
         double w = switch (spec.falloff()) {
             case CONSTANT -> 1.0;
@@ -140,4 +133,3 @@ public final class FieldSampler {
         return w;
     }
 }
-

@@ -2,7 +2,7 @@ package com.mg.field.client.gui;
 
 import com.mg.field.FieldMod;
 import com.mg.field.config.FieldConfig;
-import com.mg.field.core.Vec2;
+import com.mg.field.core.Vec3f;
 import com.mg.field.world.FieldSampler;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -45,7 +45,7 @@ public final class FieldDebugOverlay {
                 minecraft.player.getX(),
                 minecraft.player.getY(),
                 minecraft.player.getZ());
-        Vec2 a = sample.vector();
+        Vec3f a = sample.vector();
         graphics.text(minecraft.font,
                 Component.literal(String.format("A = (%.2f, %.2f)   |A| = %.2f   B = %.2f",
                         a.x(), a.y(), a.length(), sample.scalar())),

@@ -1,7 +1,7 @@
 package com.mg.field.client.gui;
 
 import com.mg.field.config.FieldConfig;
-import com.mg.field.core.Vec2;
+import com.mg.field.core.Vec3f;
 import com.mg.field.world.FieldSampler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -46,18 +46,21 @@ public class FieldConfigScreen extends Screen {
         addRenderableWidget(new ValueSlider(x, 128, w, 20, "填充透明度",
                 FieldConfig.fillAlpha, 0, 255, 5, "%.0f", v -> FieldConfig.setFillAlpha((int) Math.round(v))));
 
+        addRenderableWidget(new ValueSlider(x, 152, w, 20, "箭头密度",
+                FieldConfig.arrowDensity, 0.0, 1.0, 0.01, "%.2f", FieldConfig::setArrowDensity));
+
         addRenderableWidget(Button.builder(debugLabel(), b -> {
             FieldConfig.setShowDebug(!FieldConfig.showDebug);
             b.setMessage(debugLabel());
-        }).bounds(x, 152, w, 20).build());
+        }).bounds(x, 176, w, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("恢复默认"), b -> {
             FieldConfig.resetToDefaults();
             rebuildWidgets();
-        }).bounds(x, 180, 104, 20).build());
+        }).bounds(x, 204, 104, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("完成"), b -> onClose())
-                .bounds(x + w - 104, 180, 104, 20).build());
+                .bounds(x + w - 104, 204, 104, 20).build());
     }
 
     private static Component debugLabel() {
@@ -75,11 +78,11 @@ public class FieldConfigScreen extends Screen {
         Player player = Minecraft.getInstance().player;
         if (player != null) {
             FieldSampler.Sample s = FieldSampler.sample(player.level(), player.getX(), player.getY(), player.getZ());
-            Vec2 a = s.vector();
+            Vec3f a = s.vector();
             graphics.centeredText(this.font,
                     Component.literal(String.format("此处 A = (%.3f, %.3f)   |A| = %.2f   B = %.2f",
                             a.x(), a.y(), a.length(), s.scalar())),
-                    this.width / 2, 210, 0xFF9FD0FF);
+                    this.width / 2, 232, 0xFF9FD0FF);
         }
     }
 

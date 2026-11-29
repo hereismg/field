@@ -2,7 +2,7 @@ package com.mg.field.world;
 
 import com.mg.field.FieldMod;
 import com.mg.field.config.FieldConfig;
-import com.mg.field.core.Vec2;
+import com.mg.field.core.Vec3f;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -41,11 +41,11 @@ public final class FieldForces {
         if (player.isSpectator() || player.isPassenger()) {
             return;
         }
-        Vec2 a = FieldSampler.vectorAt(player.level(), player.getX(), player.getY(), player.getZ());
+        Vec3f a = FieldSampler.vectorAt(player.level(), player.getX(), player.getY(), player.getZ());
         if (a.isZero()) {
             return;
         }
         double gain = FieldConfig.gain;
-        player.addDeltaMovement(new Vec3(a.x() * gain, 0.0, a.y() * gain));
+        player.addDeltaMovement(new Vec3(a.x() * gain, a.y() * gain, a.z() * gain));
     }
 }

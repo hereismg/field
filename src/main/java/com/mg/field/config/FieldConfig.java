@@ -9,8 +9,8 @@ import net.minecraftforge.fml.event.config.ModConfigEvent;
 /**
  * 模组配置。数值对应 demo 里 player.py 的常量，方便进游戏调手感。
  *
- * <p>配置页（{@code FieldConfigScreen}）通过 {@link #setGain} / {@link #setRadius}
- * 修改，静态镜像会立刻生效，{@link #save()} 才落盘。</p>
+ * <p>配置页（{@code FieldConfigScreen}）通过 setter 修改，
+ * 静态镜像立刻生效，{@link #save()} 才落盘。</p>
  */
 @Mod.EventBusSubscriber(modid = FieldMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class FieldConfig {
@@ -20,20 +20,21 @@ public final class FieldConfig {
     public static final boolean DEFAULT_DEBUG = true;
     public static final double DEFAULT_OUTLINE_WIDTH = 0.3;
     public static final int DEFAULT_FILL_ALPHA = 40;
+    public static final double DEFAULT_ARROW_DENSITY = 0.15;
 
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
     public static final ForgeConfigSpec.DoubleValue GAIN = BUILDER
             .comment("场牵引强度：每 tick 叠加到玩家速度上的量（格/tick）。",
                     "0.015 大约相当于地面上被拽出 3 格/秒的稳定速度。")
-            .defineInRange("gain", DEFAULT_GAIN, 0.0, 0.2);
+            .defineInRange("gain", DEFAULT_GAIN, 0.0, 0.5);
 
     public static final ForgeConfigSpec.DoubleValue DRAG = BUILDER
             .comment("黏滞上限：B 场取 1 时速度保留的比例（0.85 表示只剩 15%）")
             .defineInRange("drag", 0.85, 0.0, 1.0);
 
     public static final ForgeConfigSpec.IntValue RADIUS = BUILDER
-            .comment("覆盖半径（切比雪夫距离，3 表示 7×7）")
+            .comment("覆盖半径（三维切比雪夫距离，3 表示 7×7×7）")
             .defineInRange("radius", DEFAULT_RADIUS, 1, 8);
 
     public static final ForgeConfigSpec.BooleanValue AFFECT_MOBS = BUILDER
@@ -52,6 +53,10 @@ public final class FieldConfig {
             .comment("场范围盒的填充透明度 0-255。0 表示只画线框")
             .defineInRange("fillAlpha", DEFAULT_FILL_ALPHA, 0, 255);
 
+    public static final ForgeConfigSpec.DoubleValue ARROW_DENSITY = BUILDER
+            .comment("箭头密度：0 不画箭头，1 每个被覆盖的格子都画一个")
+            .defineInRange("arrowDensity", DEFAULT_ARROW_DENSITY, 0.0, 1.0);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     /** 加载后的镜像值：热路径直接读字段，避免每 tick 过一遍 ConfigValue。 */
@@ -62,6 +67,7 @@ public final class FieldConfig {
     public static volatile boolean showDebug = DEFAULT_DEBUG;
     public static volatile double outlineWidth = DEFAULT_OUTLINE_WIDTH;
     public static volatile int fillAlpha = DEFAULT_FILL_ALPHA;
+    public static volatile double arrowDensity = DEFAULT_ARROW_DENSITY;
 
     private FieldConfig() {
     }
@@ -75,14 +81,16 @@ public final class FieldConfig {
         showDebug = SHOW_DEBUG.get();
         outlineWidth = OUTLINE_WIDTH.get();
         fillAlpha = FILL_ALPHA.get();
-        FieldMod.LOGGER.info("[field] config loaded: gain={} drag={} radius={} affectMobs={} showDebug={} outline={} fillAlpha={}",
-                gain, drag, radius, affectMobs, showDebug, outlineWidth, fillAlpha);
+        arrowDensity = ARROW_DENSITY.get();
+        FieldMod.LOGGER.info(
+                "[field] config loaded: gain={} drag={} radius={} mobs={} debug={} outline={} fill={} arrows={}",
+                gain, drag, radius, affectMobs, showDebug, outlineWidth, fillAlpha, arrowDensity);
     }
 
     // ------------------------------------------------------------------ 写入
 
     public static void setGain(double value) {
-        gain = clamp(value, 0.0, 0.2);
+        gain = clamp(value, 0.0, 0.5);
         write(GAIN, gain);
     }
 
@@ -97,13 +105,18 @@ public final class FieldConfig {
     }
 
     public static void setOutlineWidth(double value) {
-        outlineWidth = Math.max(0.01, Math.min(5.0, value));
+        outlineWidth = clamp(value, 0.01, 5.0);
         write(OUTLINE_WIDTH, outlineWidth);
     }
 
     public static void setFillAlpha(int value) {
         fillAlpha = Math.max(0, Math.min(255, value));
         write(FILL_ALPHA, fillAlpha);
+    }
+
+    public static void setArrowDensity(double value) {
+        arrowDensity = clamp(value, 0.0, 1.0);
+        write(ARROW_DENSITY, arrowDensity);
     }
 
     /** 恢复默认值（只改内存，落盘由 {@link #save()} 负责）。 */
@@ -113,6 +126,7 @@ public final class FieldConfig {
         setShowDebug(DEFAULT_DEBUG);
         setOutlineWidth(DEFAULT_OUTLINE_WIDTH);
         setFillAlpha(DEFAULT_FILL_ALPHA);
+        setArrowDensity(DEFAULT_ARROW_DENSITY);
     }
 
     /** 写入配置文件。配置尚未加载时静默跳过。 */

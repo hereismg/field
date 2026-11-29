@@ -1,7 +1,7 @@
 package com.mg.field.command;
 
 import com.mg.field.FieldMod;
-import com.mg.field.core.Vec2;
+import com.mg.field.core.Vec3f;
 import com.mg.field.world.FieldSampler;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
@@ -37,7 +37,7 @@ public final class FieldCommands {
                             double x = player.getX();
                             double y = player.getY();
                             double z = player.getZ();
-                            Vec2 a = FieldSampler.vectorAt(player.level(), x, y, z);
+                            Vec3f a = FieldSampler.vectorAt(player.level(), x, y, z);
                             float b = FieldSampler.scalarAt(player.level(), x, y, z);
                             ctx.getSource().sendSuccess(
                                     () -> Component.literal(String.format(
