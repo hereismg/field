@@ -1,6 +1,7 @@
 package com.mg.field.registry;
 
 import com.mg.field.FieldMod;
+import com.mg.field.core.FieldKind;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -13,9 +14,8 @@ import net.minecraftforge.registries.RegistryObject;
 /**
  * 方块与物品注册。
  *
- * <p>M0 只有一个没有任何行为的占位方块 {@code field:field_core}，
- * 用来验证 Block → BlockItem → blockstate → model → 语言文件这条链路。
- * M1 起按 {@link com.mg.field.core.FieldKind} 逐个替换成真正的场方块。</p>
+ * <p>目前只有一个种类 {@link FieldKind#A}（吸引）。M2 会按 {@link FieldKind}
+ * 把 R / C / L / S / B 逐个注册进来，采样逻辑不用改。</p>
  */
 public final class FieldBlocks {
 
@@ -24,8 +24,9 @@ public final class FieldBlocks {
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, FieldMod.MODID);
 
+    /** 吸引方块：覆盖范围内产生指向自己的单位向量。 */
     public static final RegistryObject<Block> FIELD_CORE = BLOCKS.register("field_core",
-            () -> new Block(BlockBehaviour.Properties.of()
+            () -> new FieldBlock(FieldKind.A, BlockBehaviour.Properties.of()
                     .setId(BLOCKS.key("field_core"))
                     .mapColor(MapColor.COLOR_PURPLE)
                     .strength(1.5f)));

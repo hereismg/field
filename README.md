@@ -2,8 +2,8 @@
 
 把二维网格上的 **A 场（向量）/ B 场（标量）** 系统搬进 Minecraft 的 Forge 模组。
 
-> 当前状态：**M0 骨架**。只有一个不含任何行为的占位方块 `field:field_core` 和一条
-> 恒返回 0 的 `/field info`。场的计算、六种方块、可视化都还没实现。
+> 当前状态：**M1**。吸引方块已经生效：站在它 7×7 范围内会被持续拉向方块中心，
+> 多个方块的贡献逐格相加（和 demo 一致）。其余五种方块、可视化还没做。
 
 ## 环境要求
 
@@ -37,26 +37,58 @@ $env:JAVA_HOME = "C:\Program_Files\Java\25.0.3"
 
 这两个文件都不在项目里，换机器/换网络时删掉即可。代理端口变了要同步改 `gradle.properties`。
 
+## 排障
+
+### 启动就崩，崩溃报告写 `constructed 0 mods: [], but had 1 mods specified: [field]`
+
+`build/sourceSets/main` 里没有编译产物了（这个 MDK 开了 `merge-source-sets`，类会被合并到那里）。
+通常是上一次构建被中途打断（Ctrl+C、强杀进程）导致的。修复：
+
+```powershell
+.\gradlew clean build
+```
+
+`build.gradle` 里已经加了一道检查：`runClient` / `runServer` 启动前如果发现没有 `.class`，
+会在 Gradle 阶段直接报错并提示上面这行命令，而不是让 Minecraft 崩掉。
+
+### 其它注意
+
+- 不要同时开两个客户端共用 `run/` 目录；
+- 想退出游戏就关游戏窗口，尽量别在终端里 Ctrl+C 打断 Gradle 构建。
+
 ## 已验证
 
 - `gradlew build` 通过，产出 `field-0.1.0.jar`
-- `gradlew runServer` 启动成功，日志里能看到：
+- `gradlew runServer` 启动成功，`TickEvent.PlayerTickEvent.Post` 订阅没有报错：
 
 ```
-[field] 骨架已加载（M0）：场计算尚未实现
-[field] config loaded: gain=3.0 drag=0.85 radius=3 affectMobs=false
+[field] 场系统已加载（M1）：吸引方块会拉扯附近玩家
+[field] config loaded: gain=0.015 drag=0.85 radius=3 affectMobs=false
 [field] common setup: 方块 1 个已注册
-Done (1.664s)! For help, type "help"
+Done (0.315s)! For help, type "help"
 ```
 
-客户端里放方块的效果还没在真机上看过（M0 只需要能加载，模型/贴图按 1.21.4+ 的
-`assets/field/items/*.json` 格式写的，未做视觉验收）。
+- 客户端里放方块的效果需要你实际走两步确认（服务端无玩家，测不出手感）。
 
 ## 现在能做什么
 
-- 进游戏，在创造模式「建筑方块」里能找到 **场核心**（`field:field_core`），放下、破坏都正常。
-- `/field info` 输出脚下坐标和 A / B 值（目前恒为 0）。
-- 配置项已经生效：`config/field-common.toml` 里有 `gain` / `drag` / `radius` / `affectMobs`。
+- 进游戏，在创造模式「建筑方块」里找到 **场核心**（`field:field_core`），放下、破坏都正常。
+- **站在方块周围 7×7 内会被持续拉向它**。两块吸引方块的场会逐格相加，中间那条线会互相抵消
+  （和 Python demo 的行为一致）。
+- `/field info` 输出脚下坐标和采样到的 `A` / `B` 值，用来确认场是否生效。
+- 配置项在 `run/config/field-common.toml`：`gain` / `drag` / `radius` / `affectMobs`。
+
+## 手感参数
+
+`gain` 是**每 tick 叠加到速度上的量**（格/tick），默认 `0.015`。
+地面摩擦大约是每 tick ×0.91，所以稳定速度约等于 `gain × 10 ≈ 0.15 格/tick ≈ 3 格/秒`，
+差不多是一个步行的 70%。
+
+觉得太弱就调到 `0.03`，太强（像被吸尘器吸）就降到 `0.008`。改完直接重进世界即可，
+不需要重启客户端。
+
+> 注意：如果你之前跑过旧版本，`run/config/field-common.toml` 里可能残留 `gain=3.0`，
+> 它会被新范围夹到上限。删掉这个文件让它重新生成即可。
 
 ## 代码结构
 
@@ -68,15 +100,16 @@ src/main/java/com/mg/field/
 │  ├─ FieldKind.java        六种方块 A R C L S B 及其默认 spec
 │  └─ Vec2.java             水平二维向量
 ├─ world/
-│  └─ FieldSampler.java     采样入口（M0 恒为 0，M1 填实现）
+│  ├─ FieldSampler.java     采样：遍历附近场方块，按 spec 累加
+│  └─ FieldForces.java      服务端每 tick 把 A 叠进玩家速度
 ├─ registry/
-│  └─ FieldBlocks.java      方块与物品注册
-├─ config/
-│  └─ FieldConfig.java      ForgeConfigSpec
-├─ command/
-│  └─ FieldCommands.java    /field
+│  ├─ FieldBlock.java       绑定了 FieldKind 的方块
+│  └─ FieldBlocks.java      注册
+├─ config/FieldConfig.java  ForgeConfigSpec
+├─ command/FieldCommands.java /field
 └─ client/
-   └─ FieldClient.java      客户端入口（可视化在 M3）
+   ├─ FieldClient.java      客户端入口
+   └─ ClientFieldForces.java 客户端侧施力（玩家位移由客户端决定）
 ```
 
 ## 路线图
@@ -84,7 +117,7 @@ src/main/java/com/mg/field/
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | M0 | 骨架：能编译、能启动、注册链路通 | ✅ |
-| M1 | A 方块 + 采样 + 玩家受力 + 配置生效 | ⬜ |
+| M1 | 吸引方块 + 采样 + 玩家受力 + 配置生效 | ✅ |
 | M2 | 六种方块（A/R/C/L/S/B）+ 命令 + GameTest | ⬜ |
 | M3 | 客户端箭头可视化 | ⬜ |
 | M4 | 生物 / 多人 / 性能 | ⬜ |

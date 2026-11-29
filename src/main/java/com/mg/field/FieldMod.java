@@ -35,7 +35,7 @@ public final class FieldMod {
 
         context.registerConfig(ModConfig.Type.COMMON, FieldConfig.SPEC);
 
-        LOGGER.info("[field] 骨架已加载（M0）：场计算尚未实现");
+        LOGGER.info("[field] 场系统已加载（M1）：吸引方块会拉扯附近玩家");
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

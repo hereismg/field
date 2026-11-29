@@ -15,8 +15,9 @@ public final class FieldConfig {
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
     public static final ForgeConfigSpec.DoubleValue GAIN = BUILDER
-            .comment("场牵引强度：A 向量乘以这个系数后叠加进速度")
-            .defineInRange("gain", 3.0, 0.0, 50.0);
+            .comment("场牵引强度：每 tick 叠加到玩家速度上的量（格/tick）。",
+                    "0.015 大约相当于地面上被拽出 3 格/秒的稳定速度。")
+            .defineInRange("gain", 0.015, 0.0, 0.2);
 
     public static final ForgeConfigSpec.DoubleValue DRAG = BUILDER
             .comment("黏滞上限：B 场取 1 时速度保留的比例（0.85 表示只剩 15%）")
@@ -33,7 +34,7 @@ public final class FieldConfig {
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     /** 加载后的镜像值：热路径直接读字段，避免每 tick 过一遍 ConfigValue。 */
-    public static volatile double gain = 3.0;
+    public static volatile double gain = 0.015;
     public static volatile double drag = 0.85;
     public static volatile int radius = 3;
     public static volatile boolean affectMobs = false;

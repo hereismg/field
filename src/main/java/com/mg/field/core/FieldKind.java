@@ -35,4 +35,14 @@ public enum FieldKind {
     public FieldSpec spec() {
         return spec;
     }
+
+    /** 所有种类的规格，采样时用来确定扫描半径。 */
+    public static java.util.List<FieldSpec> specs() {
+        FieldKind[] all = values();
+        java.util.List<FieldSpec> list = new java.util.ArrayList<>(all.length);
+        for (FieldKind kind : all) {
+            list.add(kind.spec());
+        }
+        return list;
+    }
 }

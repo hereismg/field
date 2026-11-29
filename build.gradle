@@ -61,3 +61,28 @@ tasks.withType(JavaCompile).configureEach {
     // This is done by default in Java 18+, but this ensures it no matter the Java or Gradle version
     options.encoding = 'UTF-8'
 }
+
+// 这个 MDK 开了 merge-source-sets，类会被合并到 build/sourceSets/main。
+// 如果构建中途被打断，这里可能只剩资源文件，Minecraft 会崩在
+// "constructed 0 mods ... mods that were not found"。
+// 与其让游戏崩，不如在启动前给一句人话。
+def mergedMain = layout.buildDirectory.dir('sourceSets/main')
+tasks.matching { it.name == 'runClient' || it.name == 'runServer' }.configureEach {
+    def outputDir = mergedMain
+    doFirst {
+        def dir = outputDir.get().asFile
+        def hasClass = false
+        if (dir.isDirectory()) {
+            dir.eachFileRecurse { f ->
+                if (f.name.endsWith('.class')) {
+                    hasClass = true
+                }
+            }
+        }
+        if (!hasClass) {
+            throw new GradleException(
+                    "build/sourceSets/main 里没有编译产物，Minecraft 会因为找不到 @Mod 类而崩溃。\n" +
+                    "先执行:  .\\gradlew clean build   然后再 runClient")
+        }
+    }
+}

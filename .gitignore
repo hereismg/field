@@ -24,3 +24,12 @@ run
 # Files from Forge MDK
 forge_README.txt
 forge*changelog.txt
+
+# 运行时数据（datagen 输出）与零散日志
+run-data
+logs
+*.log
+
+# 系统杂项
+Thumbs.db
+.DS_Store
