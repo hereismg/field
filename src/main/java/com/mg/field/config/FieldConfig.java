@@ -4,6 +4,7 @@ import com.mg.field.FieldMod;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 /**
@@ -86,6 +87,10 @@ public final class FieldConfig {
 
     @SubscribeEvent
     static void onLoad(final ModConfigEvent event) {
+        // 这个事件对每个配置文件都会触发一次，必须只处理 common
+        if (event.getConfig().getType() != ModConfig.Type.COMMON) {
+            return;
+        }
         gain = GAIN.get();
         drag = DRAG.get();
         radius = RADIUS.get();

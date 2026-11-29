@@ -1,6 +1,7 @@
 package com.mg.field.client;
 
 import com.mg.field.FieldMod;
+import com.mg.field.config.FieldClientConfig;
 import com.mg.field.config.FieldConfig;
 import com.mg.field.core.FieldSpec;
 import com.mg.field.core.Vec3f;
@@ -141,9 +142,17 @@ public final class FieldWorldView {
             return;
         }
 
+        // 三层由 Alt 浮层里的开关决定（客户端配置）
+        boolean showFrame = FieldClientConfig.frame;
+        boolean showFaces = FieldClientConfig.faces;
+        boolean showArrows = FieldClientConfig.arrows;
+        if (!showFrame && !showFaces && !showArrows) {
+            return;
+        }
+
         SimpleGizmoCollector collector = new SimpleGizmoCollector();
         try (var ignored = Gizmos.withCollector(collector)) {
-            draw(minecraft);
+            draw(minecraft, showFrame, showFaces, showArrows);
         } catch (RuntimeException e) {
             if (!reportedFailure) {
                 reportedFailure = true;
@@ -162,11 +171,12 @@ public final class FieldWorldView {
         }
     }
 
-    private static void draw(Minecraft minecraft) {
+    private static void draw(Minecraft minecraft, boolean showFrame, boolean showFaces, boolean showArrows) {
         int baseAlpha = FieldConfig.fillAlpha;
         float width = (float) FieldConfig.outlineWidth;
 
-        // 1. 表面填充
+        // 1. 表面填充（石头）
+        if (showFaces) {
         for (Face face : faces) {
             int alpha = Math.min(255, baseAlpha + (face.count() - 1) * 24);
             int argb = (alpha << 24) | colorOf(face.count());
@@ -205,8 +215,10 @@ public final class FieldWorldView {
                     .setAlwaysOnTop()
                     .persistForMillis(PERSIST_MS);
         }
+        }
 
-        // 2. 折边线框
+        // 2. 折边线框（玻璃）
+        if (showFrame) {
         for (Edge edge : edges) {
             Gizmos.line(
                             new Vec3(edge.x1(), edge.y1(), edge.z1()),
@@ -216,9 +228,13 @@ public final class FieldWorldView {
                     .setAlwaysOnTop()
                     .persistForMillis(PERSIST_MS);
         }
+        }
 
-        // 3. 箭头：全区域，按密度抽样
+        // 3. 箭头：全区域，按密度抽样（指南针）
         double density = FieldConfig.arrowDensity;
+        if (!showArrows) {
+            density = 0.0;
+        }
         int arrows = 0;
         for (Cell cell : cells) {
             if (!picked(cell, density)) {
@@ -240,11 +256,13 @@ public final class FieldWorldView {
             }
         }
 
-        // 4. 核心本体
+        // 4. 核心本体（跟随线框开关）
+        if (showFrame) {
         for (Core core : cores) {
             Gizmos.cuboid(core.pos(), GizmoStyle.stroke(COLOR_CORE, 0.06f))
                     .setAlwaysOnTop()
                     .persistForMillis(PERSIST_MS);
+        }
         }
     }
 

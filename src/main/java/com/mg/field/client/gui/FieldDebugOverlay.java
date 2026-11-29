@@ -23,6 +23,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class FieldDebugOverlay {
 
     private static final Identifier LAYER = Identifier.fromNamespaceAndPath(FieldMod.MODID, "debug_hud");
+    private static final Identifier LENS_LAYER = Identifier.fromNamespaceAndPath(FieldMod.MODID, "lens_overlay");
 
     private FieldDebugOverlay() {
     }
@@ -33,6 +34,11 @@ public final class FieldDebugOverlay {
                 LAYER,
                 FieldDebugOverlay::render,
                 () -> FieldConfig.showDebug);
+
+        event.getLayeredDraw().addWithCondition(
+                LENS_LAYER,
+                LensOverlay::render,
+                LensOverlay::isActive);
     }
 
     private static void render(GuiGraphicsExtractor graphics, DeltaTracker delta) {

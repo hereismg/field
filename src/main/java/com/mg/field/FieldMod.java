@@ -1,5 +1,6 @@
 package com.mg.field;
 
+import com.mg.field.config.FieldClientConfig;
 import com.mg.field.config.FieldConfig;
 import com.mg.field.registry.FieldBlocks;
 import com.mg.field.registry.FieldEntities;
@@ -38,6 +39,7 @@ public final class FieldMod {
         BuildCreativeModeTabContentsEvent.BUS.addListener(FieldMod::addCreative);
 
         context.registerConfig(ModConfig.Type.COMMON, FieldConfig.SPEC);
+        context.registerConfig(ModConfig.Type.CLIENT, FieldClientConfig.SPEC);
 
         LOGGER.info("[field] 场系统已加载（M1）：吸引方块会拉扯附近玩家");
     }
