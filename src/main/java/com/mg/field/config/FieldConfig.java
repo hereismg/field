@@ -18,6 +18,8 @@ public final class FieldConfig {
     public static final double DEFAULT_GAIN = 0.015;
     public static final int DEFAULT_RADIUS = 3;
     public static final boolean DEFAULT_DEBUG = true;
+    public static final double DEFAULT_OUTLINE_WIDTH = 0.3;
+    public static final int DEFAULT_FILL_ALPHA = 40;
 
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
@@ -42,6 +44,14 @@ public final class FieldConfig {
             .comment("在屏幕左上角显示脚下的 A / B")
             .define("showDebug", DEFAULT_DEBUG);
 
+    public static final ForgeConfigSpec.DoubleValue OUTLINE_WIDTH = BUILDER
+            .comment("场范围盒的描边宽度（单位：格）。0.05 很细，0.3 很粗")
+            .defineInRange("outlineWidth", DEFAULT_OUTLINE_WIDTH, 0.01, 5.0);
+
+    public static final ForgeConfigSpec.IntValue FILL_ALPHA = BUILDER
+            .comment("场范围盒的填充透明度 0-255。0 表示只画线框")
+            .defineInRange("fillAlpha", DEFAULT_FILL_ALPHA, 0, 255);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     /** 加载后的镜像值：热路径直接读字段，避免每 tick 过一遍 ConfigValue。 */
@@ -50,6 +60,8 @@ public final class FieldConfig {
     public static volatile int radius = DEFAULT_RADIUS;
     public static volatile boolean affectMobs = false;
     public static volatile boolean showDebug = DEFAULT_DEBUG;
+    public static volatile double outlineWidth = DEFAULT_OUTLINE_WIDTH;
+    public static volatile int fillAlpha = DEFAULT_FILL_ALPHA;
 
     private FieldConfig() {
     }
@@ -61,8 +73,10 @@ public final class FieldConfig {
         radius = RADIUS.get();
         affectMobs = AFFECT_MOBS.get();
         showDebug = SHOW_DEBUG.get();
-        FieldMod.LOGGER.info("[field] config loaded: gain={} drag={} radius={} affectMobs={} showDebug={}",
-                gain, drag, radius, affectMobs, showDebug);
+        outlineWidth = OUTLINE_WIDTH.get();
+        fillAlpha = FILL_ALPHA.get();
+        FieldMod.LOGGER.info("[field] config loaded: gain={} drag={} radius={} affectMobs={} showDebug={} outline={} fillAlpha={}",
+                gain, drag, radius, affectMobs, showDebug, outlineWidth, fillAlpha);
     }
 
     // ------------------------------------------------------------------ 写入
@@ -82,11 +96,23 @@ public final class FieldConfig {
         write(SHOW_DEBUG, value);
     }
 
+    public static void setOutlineWidth(double value) {
+        outlineWidth = Math.max(0.01, Math.min(5.0, value));
+        write(OUTLINE_WIDTH, outlineWidth);
+    }
+
+    public static void setFillAlpha(int value) {
+        fillAlpha = Math.max(0, Math.min(255, value));
+        write(FILL_ALPHA, fillAlpha);
+    }
+
     /** 恢复默认值（只改内存，落盘由 {@link #save()} 负责）。 */
     public static void resetToDefaults() {
         setGain(DEFAULT_GAIN);
         setRadius(DEFAULT_RADIUS);
         setShowDebug(DEFAULT_DEBUG);
+        setOutlineWidth(DEFAULT_OUTLINE_WIDTH);
+        setFillAlpha(DEFAULT_FILL_ALPHA);
     }
 
     /** 写入配置文件。配置尚未加载时静默跳过。 */

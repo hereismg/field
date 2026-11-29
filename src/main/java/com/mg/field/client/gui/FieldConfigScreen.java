@@ -34,24 +34,30 @@ public class FieldConfigScreen extends Screen {
         int w = 220;
         int x = cx - w / 2;
 
-        addRenderableWidget(new ValueSlider(x, 60, w, 20, "牵引强度",
+        addRenderableWidget(new ValueSlider(x, 56, w, 20, "牵引强度",
                 FieldConfig.gain, 0.0, 0.2, 0.001, "%.3f", FieldConfig::setGain));
 
-        addRenderableWidget(new ValueSlider(x, 88, w, 20, "覆盖半径",
+        addRenderableWidget(new ValueSlider(x, 80, w, 20, "覆盖半径",
                 FieldConfig.radius, 1, 8, 1, "%.0f", v -> FieldConfig.setRadius((int) Math.round(v))));
+
+        addRenderableWidget(new ValueSlider(x, 104, w, 20, "描边宽度",
+                FieldConfig.outlineWidth, 0.02, 5.0, 0.05, "%.2f", FieldConfig::setOutlineWidth));
+
+        addRenderableWidget(new ValueSlider(x, 128, w, 20, "填充透明度",
+                FieldConfig.fillAlpha, 0, 255, 5, "%.0f", v -> FieldConfig.setFillAlpha((int) Math.round(v))));
 
         addRenderableWidget(Button.builder(debugLabel(), b -> {
             FieldConfig.setShowDebug(!FieldConfig.showDebug);
             b.setMessage(debugLabel());
-        }).bounds(x, 116, w, 20).build());
+        }).bounds(x, 152, w, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("恢复默认"), b -> {
             FieldConfig.resetToDefaults();
             rebuildWidgets();
-        }).bounds(x, 150, 104, 20).build());
+        }).bounds(x, 180, 104, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("完成"), b -> onClose())
-                .bounds(x + w - 104, 150, 104, 20).build());
+                .bounds(x + w - 104, 180, 104, 20).build());
     }
 
     private static Component debugLabel() {
@@ -73,7 +79,7 @@ public class FieldConfigScreen extends Screen {
             graphics.centeredText(this.font,
                     Component.literal(String.format("此处 A = (%.3f, %.3f)   |A| = %.2f   B = %.2f",
                             a.x(), a.y(), a.length(), s.scalar())),
-                    this.width / 2, 182, 0xFF9FD0FF);
+                    this.width / 2, 210, 0xFF9FD0FF);
         }
     }
 

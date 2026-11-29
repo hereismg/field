@@ -9,13 +9,14 @@ import com.mg.field.registry.FieldItems;
 import com.mg.field.world.FieldSampler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.SimpleGizmoCollector;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
@@ -23,56 +24,56 @@ import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
- * 戴上「场域目镜」后，在世界里看到的场。
+ * 戴上「场域目镜」后看到的世界内可视化。
  *
- * <p>视觉参考 Create 的强力胶：不画箭头，而是给范围内的方块盖一层半透明的"膜" +
- * 细描边，整片区域再加一圈外框；颜色随 |A| 从暗绿走到暖黄，alpha 做呼吸。</p>
+ * <p>内容：附近 {@link #SEARCH_RADIUS} 格内所有场核心，各画一个 <b>立体范围盒</b>
+ * （7×7×3，对应水平半径与垂直 ±1 层），盒内画方向箭头表示场向量，颜色随 |A| 变化。</p>
  *
- * <p><b>为什么分两个事件：</b>每 tick（20Hz）采集一次源方块，但 gizmo 必须<b>每帧</b>提交
- * （{@code RenderTickEvent.Post}）—— 按 tick 提交的话，60fps 下每 3 帧才有一帧有图，
- * 看起来就是 20Hz 的频闪。</p>
- *
- * <p>26.3 没有 Create 的 Outliner，用 {@link Gizmos} 的 rect / line 近似；
- * gizmo 不支持自定义贴图，所以膜是纯色而不是 glue.png。</p>
+ * <p>刷新节奏分两层：</p>
+ * <ul>
+ *   <li>{@code ClientTickEvent}（20Hz）：扫区块找场核心、撒粒子；</li>
+ *   <li>{@code RenderTickEvent.Post}（每帧）：提交 gizmo。按 tick 提交会变成 20Hz 频闪。</li>
+ * </ul>
  */
 @Mod.EventBusSubscriber(modid = FieldMod.MODID, value = Dist.CLIENT)
 public final class FieldWorldView {
 
-    /** 保持时长（ms）。每帧都会重发，这里只做帧间抖动兜底。 */
+    /** 显示范围：玩家周围多少格内的场核心。 */
+    private static final int SEARCH_RADIUS = 100;
+    /** 最多画多少个范围盒，防止范围里有几十个核心时卡死。 */
+    private static final int MAX_BOXES = 48;
+    /** 箭头只给最近的这么多个核心画，同样是为了控制 gizmo 数量。 */
+    private static final int MAX_ARROW_CORES = 8;
+    /** 多少 tick 重扫一次区块。 */
+    private static final int RESCAN_TICKS = 40;
+    /** 玩家移动超过这个距离就提前重扫。 */
+    private static final double RESCAN_DISTANCE = 16.0;
+    /** 保持时长（ms）。每帧重发，这里只兜底帧抖动。 */
     private static final int PERSIST_MS = 50;
-    /** 每几个 tick 撒一次粒子。 */
-    private static final int PARTICLE_INTERVAL = 6;
 
-    /** 弱场：Create 的 passive 绿。 */
     private static final int COLOR_DIM = 0x3E7A52;
-    /** |A| = 1：Create 的 highlight 绿。 */
     private static final int COLOR_MID = 0x68C586;
-    /** |A| = 2：暖黄，表示叠加最强处。 */
     private static final int COLOR_HOT = 0xFFC66B;
-    /** 场方块本体的描边色。 */
     private static final int COLOR_FRAME = 0x9D86E0;
 
+    private static List<Core> cores = List.of();
+    private static int rescanCountdown;
+    private static Vec3 lastScanPos = Vec3.ZERO;
     private static int tickCounter;
     private static boolean reportedFailure;
     private static boolean reportedState;
 
-    /** 每 tick 采集一次的帧数据；null 表示当前不该显示。 */
-    private static FrameState frameState;
-
     private FieldWorldView() {
     }
 
-    private record Source(BlockPos pos, double x, double z, FieldSpec spec) {
+    private record Core(BlockPos pos, FieldSpec spec) {
     }
 
-    private record FrameState(List<Source> sources, int centerX, int centerY, int centerZ,
-                              double baseY, int radius) {
-    }
-
-    // ------------------------------------------------------------------ 每 tick：采集
+    // ------------------------------------------------------------------ 每 tick
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent.Post event) {
@@ -80,52 +81,51 @@ public final class FieldWorldView {
         Player player = minecraft.player;
         if (player == null || minecraft.level == null
                 || !player.getItemBySlot(EquipmentSlot.HEAD).is(FieldItems.FIELD_GOGGLES.get())) {
-            frameState = null;
+            cores = List.of();
             return;
         }
 
         tickCounter++;
-        int radius = FieldConfig.radius;
-        BlockPos center = player.blockPosition();
-        List<Source> sources = gather(minecraft, center, radius);
-        if (sources.isEmpty()) {
-            frameState = null;
-            return;
+        Vec3 pos = player.position();
+        boolean needScan = cores.isEmpty()
+                || --rescanCountdown <= 0
+                || pos.distanceToSqr(lastScanPos) > RESCAN_DISTANCE * RESCAN_DISTANCE;
+        if (needScan) {
+            cores = scan(minecraft, player.blockPosition());
+            lastScanPos = pos;
+            rescanCountdown = RESCAN_TICKS;
+            if (!reportedState && !cores.isEmpty()) {
+                reportedState = true;
+                FieldMod.LOGGER.info("[field] 场可视化：{} 格内发现 {} 个场核心", SEARCH_RADIUS, cores.size());
+            }
         }
 
-        frameState = new FrameState(
-                List.copyOf(sources),
-                center.getX(), center.getY(), center.getZ(),
-                player.getY() + 0.05,
-                radius);
-
-        if (!reportedState) {
-            reportedState = true;
-            FieldMod.LOGGER.info("[field] 场可视化开始：半径 {}，源方块 {} 个，脚部 Y={}",
-                    radius, sources.size(), String.format("%.2f", player.getY()));
-        }
-
-        if (tickCounter % PARTICLE_INTERVAL == 0) {
-            spawnParticles(minecraft, sources, player.getY() + 0.05);
+        if (!cores.isEmpty() && tickCounter % 6 == 0) {
+            for (Core core : cores) {
+                if (core.pos().distSqr(player.blockPosition()) > 32 * 32) {
+                    continue;
+                }
+                minecraft.level.addParticle(
+                        new DustParticleOptions(COLOR_MID, 0.8f),
+                        core.pos().getX() + 0.5, core.pos().getY() + 1.2, core.pos().getZ() + 0.5,
+                        0.0, 0.01, 0.0);
+            }
         }
     }
 
-    // ------------------------------------------------------------------ 每帧：提交 gizmo
+    // ------------------------------------------------------------------ 每帧
 
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        FrameState state = frameState;
-        if (state == null || minecraft.level == null) {
+        List<Core> snapshot = cores;
+        if (snapshot.isEmpty() || minecraft.level == null || minecraft.player == null) {
             return;
         }
 
-        // 呼吸：0.72 ~ 1.0，约 2.5 秒一个周期，用真实时间而不是 tick，帧间才连续
-        float pulse = 0.72f + 0.28f * (float) Math.sin(System.currentTimeMillis() * 0.0025);
-
         SimpleGizmoCollector collector = new SimpleGizmoCollector();
         try (var ignored = Gizmos.withCollector(collector)) {
-            collect(state, pulse);
+            draw(minecraft, snapshot);
         } catch (RuntimeException e) {
             if (!reportedFailure) {
                 reportedFailure = true;
@@ -144,100 +144,117 @@ public final class FieldWorldView {
         }
     }
 
-    private static void collect(FrameState state, float pulse) {
-        double minX = Double.MAX_VALUE;
-        double maxX = -Double.MAX_VALUE;
-        double minZ = Double.MAX_VALUE;
-        double maxZ = -Double.MAX_VALUE;
-        boolean any = false;
+    private static void draw(Minecraft minecraft, List<Core> snapshot) {
+        int radius = FieldConfig.radius;
+        Vec3 eye = minecraft.player.getEyePosition();
 
-        int radius = state.radius();
-        double baseY = state.baseY();
+        List<Core> nearest = new ArrayList<>(snapshot);
+        nearest.sort(Comparator.comparingDouble(c -> c.pos().distToCenterSqr(eye)));
 
-        for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                double cx = state.centerX() + dx + 0.5;
-                double cz = state.centerZ() + dz + 0.5;
-                Vec2 field = evaluate(state, cx, cz);
-                float m = field.length();
-                if (m < 0.02f) {
-                    continue;
-                }
+        int boxes = Math.min(nearest.size(), MAX_BOXES);
+        int arrowCores = Math.min(nearest.size(), MAX_ARROW_CORES);
 
-                int rgb = colorOf(m);
-                int stroke = 0xFF000000 | rgb;
-                int alpha = (int) ((0x24 + 0x38 * Math.min(1f, m / 2f)) * pulse);
-                int fill = (Math.min(0xFF, alpha) << 24) | rgb;
+        for (int i = 0; i < boxes; i++) {
+            Core core = nearest.get(i);
+            BlockPos pos = core.pos();
 
-                // 方块顶面上的"膜"
-                Gizmos.rect(
-                                new Vec3(cx - 0.5, baseY, cz - 0.5),
-                                new Vec3(cx + 0.5, baseY, cz + 0.5),
-                                Direction.UP,
-                                GizmoStyle.strokeAndFill(stroke, 0.02f, fill))
+            // 立体范围盒：水平 2r+1，垂直 ±1 层
+            double x0 = pos.getX() - radius;
+            double x1 = pos.getX() + radius + 1;
+            double z0 = pos.getZ() - radius;
+            double z1 = pos.getZ() + radius + 1;
+            double y0 = pos.getY() - 1;
+            double y1 = pos.getY() + 2;
+
+            // 填充面 + 描边都走"始终置顶"，把它们放进同一个叠加层，避免半透明面排序闪烁。
+            // 粗细与透明度由配置页控制。
+            AABB box = new AABB(x0, y0, z0, x1, y1, z1);
+            int fillAlpha = FieldConfig.fillAlpha;
+            if (fillAlpha > 0) {
+                Gizmos.cuboid(box, GizmoStyle.fill((fillAlpha << 24) | COLOR_FRAME))
+                        .setAlwaysOnTop()
                         .persistForMillis(PERSIST_MS);
-
-                minX = Math.min(minX, cx - 0.5);
-                maxX = Math.max(maxX, cx + 0.5);
-                minZ = Math.min(minZ, cz - 0.5);
-                maxZ = Math.max(maxZ, cz + 0.5);
-                any = true;
             }
-        }
-
-        if (any) {
-            // 区域外框：用四条线，避免退化盒子（厚度为 0）导致的边线抖动
-            double y = baseY + 0.01;
-            int color = 0xCC9CE8B4;
-            Gizmos.line(new Vec3(minX, y, minZ), new Vec3(maxX, y, minZ), color).persistForMillis(PERSIST_MS);
-            Gizmos.line(new Vec3(maxX, y, minZ), new Vec3(maxX, y, maxZ), color).persistForMillis(PERSIST_MS);
-            Gizmos.line(new Vec3(maxX, y, maxZ), new Vec3(minX, y, maxZ), color).persistForMillis(PERSIST_MS);
-            Gizmos.line(new Vec3(minX, y, maxZ), new Vec3(minX, y, minZ), color).persistForMillis(PERSIST_MS);
-        }
-
-        // 场方块本体
-        for (Source source : state.sources()) {
-            Gizmos.cuboid(source.pos(), GizmoStyle.stroke(0xFF000000 | COLOR_FRAME, 0.025f))
+            Gizmos.cuboid(box, GizmoStyle.stroke(0xFFA98CFF, (float) FieldConfig.outlineWidth))
+                    .setAlwaysOnTop()
                     .persistForMillis(PERSIST_MS);
+
+            // 场核心本体：再套一圈更亮的粗框，方便找到中心
+            Gizmos.cuboid(pos, GizmoStyle.stroke(0xFFE8DCFF, 0.09f))
+                    .setAlwaysOnTop()
+                    .persistForMillis(PERSIST_MS);
+
+            if (i >= arrowCores) {
+                continue;
+            }
+
+            // 盒内箭头：只画在核心所在层，按半径决定采样步长
+            int step = Math.max(2, radius / 2);
+            for (int dx = -radius; dx <= radius; dx += step) {
+                for (int dz = -radius; dz <= radius; dz += step) {
+                    double cx = pos.getX() + 0.5 + dx;
+                    double cz = pos.getZ() + 0.5 + dz;
+                    Vec2 field = evaluate(snapshot, cx, cz);
+                    float m = field.length();
+                    if (m < 0.03f) {
+                        continue;
+                    }
+                    double len = Math.min(0.7, 0.35 * m);
+                    Vec3 from = new Vec3(cx, pos.getY() + 0.55, cz);
+                    Vec3 to = from.add(field.x() / m * len, 0.0, field.y() / m * len);
+                    Gizmos.arrow(from, to, 0xFF000000 | colorOf(m)).persistForMillis(PERSIST_MS);
+                }
+            }
         }
     }
 
     // ------------------------------------------------------------------ 数据
 
-    private static List<Source> gather(Minecraft minecraft, BlockPos center, int radius) {
-        int reach = radius + 3;
-        List<Source> sources = new ArrayList<>();
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-reach, -1, -reach),
-                center.offset(reach, 1, reach))) {
-            if (minecraft.level.getBlockState(pos).getBlock() instanceof FieldBlock block) {
-                sources.add(new Source(pos.immutable(), pos.getX() + 0.5, pos.getZ() + 0.5, block.kind().spec()));
+    /** 扫附近已加载区块里的场方块。 */
+    private static List<Core> scan(Minecraft minecraft, BlockPos center) {
+        int chunkRadius = (SEARCH_RADIUS + 15) / 16;
+        int originChunkX = center.getX() >> 4;
+        int originChunkZ = center.getZ() >> 4;
+        List<Core> found = new ArrayList<>();
+        int limitSq = SEARCH_RADIUS * SEARCH_RADIUS;
+
+        for (int cx = originChunkX - chunkRadius; cx <= originChunkX + chunkRadius; cx++) {
+            for (int cz = originChunkZ - chunkRadius; cz <= originChunkZ + chunkRadius; cz++) {
+                LevelChunk chunk;
+                try {
+                    chunk = minecraft.level.getChunkSource().getChunk(cx, cz, false);
+                } catch (RuntimeException e) {
+                    continue;
+                }
+                if (chunk == null) {
+                    continue;
+                }
+                chunk.findBlocks(
+                        (state, pos) -> state.getBlock() instanceof FieldBlock,
+                        (pos, state) -> {
+                            if (pos.distSqr(center) <= limitSq) {
+                                found.add(new Core(pos.immutable(), ((FieldBlock) state.getBlock()).kind().spec()));
+                            }
+                        });
+                if (found.size() > MAX_BOXES * 4) {
+                    return found;
+                }
             }
         }
-        return sources;
+        return found;
     }
 
-    private static Vec2 evaluate(FrameState state, double x, double z) {
+    private static Vec2 evaluate(List<Core> snapshot, double x, double z) {
         float fx = 0f;
         float fz = 0f;
-        for (Source source : state.sources()) {
-            Vec2 c = FieldSampler.contribution(source.spec(), source.x() - x, source.z() - z);
+        for (Core core : snapshot) {
+            Vec2 c = FieldSampler.contribution(core.spec(), core.pos().getX() + 0.5 - x, core.pos().getZ() + 0.5 - z);
             fx += c.x();
             fz += c.y();
         }
         return new Vec2(fx, fz);
     }
 
-    private static void spawnParticles(Minecraft minecraft, List<Source> sources, double y) {
-        for (Source source : sources) {
-            minecraft.level.addParticle(
-                    new DustParticleOptions(COLOR_MID, 0.8f),
-                    source.x(), y + 0.2, source.z(),
-                    0.0, 0.01, 0.0);
-        }
-    }
-
-    /** |A| → RGB：0 附近暗绿，1 亮绿，2 暖黄。 */
     private static int colorOf(float m) {
         if (m <= 1f) {
             return lerp(COLOR_DIM, COLOR_MID, m);
