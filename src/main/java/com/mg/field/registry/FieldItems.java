@@ -1,15 +1,14 @@
 package com.mg.field.registry;
 
 import com.mg.field.FieldMod;
+import com.mg.field.item.IronBallItem;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.equipment.Equippable;
 import net.minecraftforge.registries.RegistryObject;
 
-/**
- * 物品注册。目前只有一个「场域目镜」：戴在头上就能看见场。
- */
+/** 物品注册。 */
 public final class FieldItems {
 
     /** 场域目镜：头部槽装备，没有护甲值，只是"看见场"的开关。 */
@@ -20,6 +19,12 @@ public final class FieldItems {
                     .component(DataComponents.EQUIPPABLE, Equippable.builder(EquipmentSlot.HEAD)
                             .setSwappable(true)
                             .build())));
+
+    /** 铁球：可投掷，飞行中受场影响，命中造成固定伤害。 */
+    public static final RegistryObject<Item> IRON_BALL = FieldBlocks.ITEMS.register("iron_ball",
+            () -> new IronBallItem(new Item.Properties()
+                    .setId(FieldBlocks.ITEMS.key("iron_ball"))
+                    .stacksTo(16)));
 
     private FieldItems() {
     }
@@ -34,6 +39,6 @@ public final class FieldItems {
      * 所以模组构造时要主动调一次。</p>
      */
     public static void init() {
-        FieldMod.LOGGER.info("[field] 场域目镜已注册: {}", FIELD_GOGGLES.getId());
+        FieldMod.LOGGER.info("[field] 物品已注册: {}, {}", FIELD_GOGGLES.getId(), IRON_BALL.getId());
     }
 }

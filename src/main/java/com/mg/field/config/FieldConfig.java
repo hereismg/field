@@ -21,6 +21,8 @@ public final class FieldConfig {
     public static final double DEFAULT_OUTLINE_WIDTH = 0.3;
     public static final int DEFAULT_FILL_ALPHA = 40;
     public static final double DEFAULT_ARROW_DENSITY = 0.15;
+    public static final int DEFAULT_IRON_BALL_DAMAGE = 5;
+    public static final double DEFAULT_IRON_BALL_INFLUENCE = 0.1;
 
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
@@ -57,6 +59,14 @@ public final class FieldConfig {
             .comment("箭头密度：0 不画箭头，1 每个被覆盖的格子都画一个")
             .defineInRange("arrowDensity", DEFAULT_ARROW_DENSITY, 0.0, 1.0);
 
+    public static final ForgeConfigSpec.DoubleValue IRON_BALL_FIELD_INFLUENCE = BUILDER
+            .comment("铁球受场影响的系数：每 tick 叠加 A * 该值到速度上。0 表示不受场影响")
+            .defineInRange("ironBallFieldInfluence", DEFAULT_IRON_BALL_INFLUENCE, 0.0, 2.0);
+
+    public static final ForgeConfigSpec.IntValue IRON_BALL_DAMAGE = BUILDER
+            .comment("铁球命中生物造成的固定伤害（点，2 点 = 1 颗心）")
+            .defineInRange("ironBallDamage", DEFAULT_IRON_BALL_DAMAGE, 0, 40);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     /** 加载后的镜像值：热路径直接读字段，避免每 tick 过一遍 ConfigValue。 */
@@ -68,6 +78,8 @@ public final class FieldConfig {
     public static volatile double outlineWidth = DEFAULT_OUTLINE_WIDTH;
     public static volatile int fillAlpha = DEFAULT_FILL_ALPHA;
     public static volatile double arrowDensity = DEFAULT_ARROW_DENSITY;
+    public static volatile double ironBallFieldInfluence = DEFAULT_IRON_BALL_INFLUENCE;
+    public static volatile int ironBallDamage = DEFAULT_IRON_BALL_DAMAGE;
 
     private FieldConfig() {
     }
@@ -82,6 +94,8 @@ public final class FieldConfig {
         outlineWidth = OUTLINE_WIDTH.get();
         fillAlpha = FILL_ALPHA.get();
         arrowDensity = ARROW_DENSITY.get();
+        ironBallFieldInfluence = IRON_BALL_FIELD_INFLUENCE.get();
+        ironBallDamage = IRON_BALL_DAMAGE.get();
         FieldMod.LOGGER.info(
                 "[field] config loaded: gain={} drag={} radius={} mobs={} debug={} outline={} fill={} arrows={}",
                 gain, drag, radius, affectMobs, showDebug, outlineWidth, fillAlpha, arrowDensity);
@@ -119,6 +133,16 @@ public final class FieldConfig {
         write(ARROW_DENSITY, arrowDensity);
     }
 
+    public static void setIronBallFieldInfluence(double value) {
+        ironBallFieldInfluence = clamp(value, 0.0, 2.0);
+        write(IRON_BALL_FIELD_INFLUENCE, ironBallFieldInfluence);
+    }
+
+    public static void setIronBallDamage(int value) {
+        ironBallDamage = Math.max(0, Math.min(40, value));
+        write(IRON_BALL_DAMAGE, ironBallDamage);
+    }
+
     /** 恢复默认值（只改内存，落盘由 {@link #save()} 负责）。 */
     public static void resetToDefaults() {
         setGain(DEFAULT_GAIN);
@@ -127,6 +151,8 @@ public final class FieldConfig {
         setOutlineWidth(DEFAULT_OUTLINE_WIDTH);
         setFillAlpha(DEFAULT_FILL_ALPHA);
         setArrowDensity(DEFAULT_ARROW_DENSITY);
+        setIronBallFieldInfluence(DEFAULT_IRON_BALL_INFLUENCE);
+        setIronBallDamage(DEFAULT_IRON_BALL_DAMAGE);
     }
 
     /** 写入配置文件。配置尚未加载时静默跳过。 */

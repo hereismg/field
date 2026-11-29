@@ -2,6 +2,7 @@ package com.mg.field;
 
 import com.mg.field.config.FieldConfig;
 import com.mg.field.registry.FieldBlocks;
+import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldItems;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -16,7 +17,7 @@ import org.slf4j.Logger;
  * Field —— 把 A 场 / B 场从二维 demo 搬进 Minecraft 的骨架。
  *
  * <p>M0 阶段只做三件事：注册方块、注册配置、把事件总线接上。
- * 真正的场计算在 {@link com.mg.field.world.FieldSampler}，现在还是占位。</p>
+ * 真正的场计算在 {@link com.mg.field.world.FieldSampler}。</p>
  */
 @Mod(FieldMod.MODID)
 public final class FieldMod {
@@ -28,12 +29,12 @@ public final class FieldMod {
 
         FieldBlocks.BLOCKS.register(modBusGroup);
         FieldBlocks.ITEMS.register(modBusGroup);
+        FieldEntities.ENTITIES.register(modBusGroup);
         // 必须在 RegisterEvent 之前强制加载 FieldItems，否则它的静态初始化会晚到注册事件之后
         FieldItems.init();
 
         FMLCommonSetupEvent.getBus(modBusGroup).addListener(this::commonSetup);
 
-        // 把占位方块放进"建筑方块"标签页，方便在创造模式里找到
         BuildCreativeModeTabContentsEvent.BUS.addListener(FieldMod::addCreative);
 
         context.registerConfig(ModConfig.Type.COMMON, FieldConfig.SPEC);
@@ -42,7 +43,8 @@ public final class FieldMod {
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {
-        LOGGER.info("[field] common setup: 方块 {} 个已注册", FieldBlocks.BLOCKS.getEntries().size());
+        LOGGER.info("[field] common setup: 方块 {} 个，实体类型 {} 个",
+                FieldBlocks.BLOCKS.getEntries().size(), FieldEntities.ENTITIES.getEntries().size());
     }
 
     private static void addCreative(BuildCreativeModeTabContentsEvent event) {
@@ -51,6 +53,7 @@ public final class FieldMod {
         }
         if (event.getTabKey() == CreativeModeTabs.COMBAT) {
             event.accept(FieldItems.FIELD_GOGGLES);
+            event.accept(FieldItems.IRON_BALL);
         }
     }
 }
