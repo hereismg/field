@@ -52,6 +52,11 @@ public final class FieldMod {
     private static void addCreative(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
             event.accept(FieldBlocks.FIELD_CORE_ITEM);
+            event.accept(FieldBlocks.FIELD_REPEL_ITEM);
+            event.accept(FieldBlocks.FIELD_CURL_ITEM);
+            event.accept(FieldBlocks.FIELD_LONG_ITEM);
+            event.accept(FieldBlocks.FIELD_SHORT_ITEM);
+            event.accept(FieldBlocks.FIELD_STICKY_ITEM);
         }
         if (event.getTabKey() == CreativeModeTabs.COMBAT) {
             event.accept(FieldItems.FIELD_GOGGLES);

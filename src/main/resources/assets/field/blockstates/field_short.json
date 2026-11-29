@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "field:block/field_short"
+    }
+  }
+}

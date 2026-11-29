@@ -3,5 +3,15 @@
   "item.field.field_core": "场核心",
   "item.field.field_goggles": "场域目镜",
   "item.field.iron_ball": "铁球",
-  "key.field.open_config": "打开场核心参数"
+  "key.field.open_config": "打开场核心参数",
+  "block.field.field_repel": "排斥场核心",
+  "item.field.field_repel": "排斥场核心",
+  "block.field.field_curl": "旋度场核心",
+  "item.field.field_curl": "旋度场核心",
+  "block.field.field_long": "长程场核心",
+  "item.field.field_long": "长程场核心",
+  "block.field.field_short": "短程场核心",
+  "item.field.field_short": "短程场核心",
+  "block.field.field_sticky": "黏滞场核心",
+  "item.field.field_sticky": "黏滞场核心"
 }

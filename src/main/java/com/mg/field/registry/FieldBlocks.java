@@ -14,8 +14,7 @@ import net.minecraftforge.registries.RegistryObject;
 /**
  * 方块与物品注册。
  *
- * <p>目前只有一个种类 {@link FieldKind#A}（吸引）。M2 会按 {@link FieldKind}
- * 把 R / C / L / S / B 逐个注册进来，采样逻辑不用改。</p>
+ * <p>六种场方块分别在 {@link FieldKind} 里定义规格：吸引 / 排斥 / 旋度 / 长程 / 短程 / 黏滞。</p>
  */
 public final class FieldBlocks {
 
@@ -24,17 +23,38 @@ public final class FieldBlocks {
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, FieldMod.MODID);
 
-    /** 吸引方块：覆盖范围内产生指向自己的单位向量。 */
-    public static final RegistryObject<Block> FIELD_CORE = BLOCKS.register("field_core",
-            () -> new FieldBlock(FieldKind.A, BlockBehaviour.Properties.of()
-                    .setId(BLOCKS.key("field_core"))
-                    .mapColor(MapColor.COLOR_PURPLE)
-                    .strength(1.5f)));
+    /** 吸引：指向方块，恒定强度。 */
+    public static final RegistryObject<Block> FIELD_CORE = register("field_core", FieldKind.A, MapColor.COLOR_PURPLE);
+    /** 排斥：背离方块。 */
+    public static final RegistryObject<Block> FIELD_REPEL = register("field_repel", FieldKind.R, MapColor.COLOR_RED);
+    /** 旋度：绕方块切向。 */
+    public static final RegistryObject<Block> FIELD_CURL = register("field_curl", FieldKind.C, MapColor.COLOR_CYAN);
+    /** 长程：1/r 衰减。 */
+    public static final RegistryObject<Block> FIELD_LONG = register("field_long", FieldKind.L, MapColor.COLOR_BLUE);
+    /** 短程：1/r² 衰减。 */
+    public static final RegistryObject<Block> FIELD_SHORT = register("field_short", FieldKind.S, MapColor.COLOR_YELLOW);
+    /** 黏滞：只写标量场 B。 */
+    public static final RegistryObject<Block> FIELD_STICKY = register("field_sticky", FieldKind.B, MapColor.COLOR_GREEN);
 
-    public static final RegistryObject<Item> FIELD_CORE_ITEM = ITEMS.register("field_core",
-            () -> new BlockItem(FIELD_CORE.get(),
-                    new Item.Properties().setId(ITEMS.key("field_core"))));
+    public static final RegistryObject<Item> FIELD_CORE_ITEM = item("field_core", FIELD_CORE);
+    public static final RegistryObject<Item> FIELD_REPEL_ITEM = item("field_repel", FIELD_REPEL);
+    public static final RegistryObject<Item> FIELD_CURL_ITEM = item("field_curl", FIELD_CURL);
+    public static final RegistryObject<Item> FIELD_LONG_ITEM = item("field_long", FIELD_LONG);
+    public static final RegistryObject<Item> FIELD_SHORT_ITEM = item("field_short", FIELD_SHORT);
+    public static final RegistryObject<Item> FIELD_STICKY_ITEM = item("field_sticky", FIELD_STICKY);
 
     private FieldBlocks() {
+    }
+
+    private static RegistryObject<Block> register(String name, FieldKind kind, MapColor color) {
+        return BLOCKS.register(name, () -> new FieldBlock(kind, BlockBehaviour.Properties.of()
+                .setId(BLOCKS.key(name))
+                .mapColor(color)
+                .strength(1.5f)));
+    }
+
+    private static RegistryObject<Item> item(String name, RegistryObject<Block> block) {
+        return ITEMS.register(name, () -> new BlockItem(block.get(),
+                new Item.Properties().setId(ITEMS.key(name))));
     }
 }

@@ -3,5 +3,15 @@
   "item.field.field_core": "Field Core",
   "item.field.field_goggles": "Field Goggles",
   "item.field.iron_ball": "Iron Ball",
-  "key.field.open_config": "Open Field Config"
+  "key.field.open_config": "Open Field Config",
+  "block.field.field_repel": "Repulsion Field Core",
+  "item.field.field_repel": "Repulsion Field Core",
+  "block.field.field_curl": "Curl Field Core",
+  "item.field.field_curl": "Curl Field Core",
+  "block.field.field_long": "Long-Range Field Core",
+  "item.field.field_long": "Long-Range Field Core",
+  "block.field.field_short": "Short-Range Field Core",
+  "item.field.field_short": "Short-Range Field Core",
+  "block.field.field_sticky": "Sticky Field Core",
+  "item.field.field_sticky": "Sticky Field Core"
 }
