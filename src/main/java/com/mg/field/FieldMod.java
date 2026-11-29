@@ -1,0 +1,50 @@
+package com.mg.field;
+
+import com.mg.field.config.FieldConfig;
+import com.mg.field.registry.FieldBlocks;
+import com.mojang.logging.LogUtils;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import org.slf4j.Logger;
+
+/**
+ * Field —— 把 A 场 / B 场从二维 demo 搬进 Minecraft 的骨架。
+ *
+ * <p>M0 阶段只做三件事：注册方块、注册配置、把事件总线接上。
+ * 真正的场计算在 {@link com.mg.field.world.FieldSampler}，现在还是占位。</p>
+ */
+@Mod(FieldMod.MODID)
+public final class FieldMod {
+    public static final String MODID = "field";
+    public static final Logger LOGGER = LogUtils.getLogger();
+
+    public FieldMod(FMLJavaModLoadingContext context) {
+        var modBusGroup = context.getModBusGroup();
+
+        FieldBlocks.BLOCKS.register(modBusGroup);
+        FieldBlocks.ITEMS.register(modBusGroup);
+
+        FMLCommonSetupEvent.getBus(modBusGroup).addListener(this::commonSetup);
+
+        // 把占位方块放进"建筑方块"标签页，方便在创造模式里找到
+        BuildCreativeModeTabContentsEvent.BUS.addListener(FieldMod::addCreative);
+
+        context.registerConfig(ModConfig.Type.COMMON, FieldConfig.SPEC);
+
+        LOGGER.info("[field] 骨架已加载（M0）：场计算尚未实现");
+    }
+
+    private void commonSetup(final FMLCommonSetupEvent event) {
+        LOGGER.info("[field] common setup: 方块 {} 个已注册", FieldBlocks.BLOCKS.getEntries().size());
+    }
+
+    private static void addCreative(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
+            event.accept(FieldBlocks.FIELD_CORE_ITEM);
+        }
+    }
+}
