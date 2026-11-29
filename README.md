@@ -77,6 +77,9 @@ Done (0.315s)! For help, type "help"
   （和 Python demo 的行为一致）。
 - `/field info` 输出脚下坐标和采样到的 `A` / `B` 值，用来确认场是否生效。
 - 按 **O** 打开**场核心参数页**，拖滑条就能调牵引强度、覆盖半径，开关调试读数。
+- 创造模式「战斗」标签里有 **场域目镜**（`field:field_goggles`）：**戴在头上**就能在世界里看到场
+  —— 范围内每个方块盖一层半透明薄膜 + 细描边，整片区域一圈外框，颜色随 `|A|` 从暗绿走到暖黄，
+  并且像呼吸一样轻微脉动（视觉参考 Create 的强力胶）；摘下来立刻消失。
 - 屏幕左上角常驻一行调试读数（`A` / `|A|` / `B`），可在配置页里关掉。
 - 配置项也会写回 `run/config/field-common.toml`：`gain` / `drag` / `radius` / `affectMobs` / `showDebug`。
 
@@ -122,13 +125,15 @@ src/main/java/com/mg/field/
 │  └─ FieldForces.java      服务端每 tick 把 A 叠进玩家速度
 ├─ registry/
 │  ├─ FieldBlock.java       绑定了 FieldKind 的方块
-│  └─ FieldBlocks.java      注册
+│  ├─ FieldBlocks.java      方块 + BlockItem
+│  └─ FieldItems.java       场域目镜（EQUIPPABLE / HEAD）
 ├─ config/FieldConfig.java  ForgeConfigSpec + setter / save
 ├─ command/FieldCommands.java /field
 └─ client/
    ├─ FieldClient.java      客户端入口
    ├─ ClientFieldForces.java 客户端侧施力（玩家位移由客户端决定）
    ├─ FieldKeybinds.java     O 键 → 打开配置页
+   ├─ FieldWorldView.java    戴目镜时画世界内箭头 + 粒子
    └─ gui/
       ├─ FieldConfigScreen.java  参数页（滑条 / 恢复默认 / 实时读数）
       └─ FieldDebugOverlay.java  左上角 A/B 读数
@@ -141,6 +146,8 @@ src/main/java/com/mg/field/
 | M0 | 骨架：能编译、能启动、注册链路通 | ✅ |
 | M1 | 吸引方块 + 采样 + 玩家受力 + 配置生效 | ✅ |
 | P1 | 配置页（O 键）+ 调试读数 | ✅ |
+| P2 | 场域目镜 + 世界内箭头 / 粒子 | ✅ |
+| P2.5 | 目镜的头部外观模型（目前戴上头上不可见） | ⬜ |
 | M2 | 六种方块（A/R/C/L/S/B）+ 命令 + GameTest | ⬜ |
 | M3 | 客户端箭头可视化 | ⬜ |
 | M4 | 生物 / 多人 / 性能 | ⬜ |

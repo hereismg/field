@@ -2,6 +2,7 @@ package com.mg.field;
 
 import com.mg.field.config.FieldConfig;
 import com.mg.field.registry.FieldBlocks;
+import com.mg.field.registry.FieldItems;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
@@ -27,6 +28,8 @@ public final class FieldMod {
 
         FieldBlocks.BLOCKS.register(modBusGroup);
         FieldBlocks.ITEMS.register(modBusGroup);
+        // 必须在 RegisterEvent 之前强制加载 FieldItems，否则它的静态初始化会晚到注册事件之后
+        FieldItems.init();
 
         FMLCommonSetupEvent.getBus(modBusGroup).addListener(this::commonSetup);
 
@@ -45,6 +48,9 @@ public final class FieldMod {
     private static void addCreative(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
             event.accept(FieldBlocks.FIELD_CORE_ITEM);
+        }
+        if (event.getTabKey() == CreativeModeTabs.COMBAT) {
+            event.accept(FieldItems.FIELD_GOGGLES);
         }
     }
 }

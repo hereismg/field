@@ -97,6 +97,35 @@ public final class FieldSampler {
         return sample(level, x, y, z).scalar();
     }
 
+    /**
+     * 单个源对某一点的水平贡献（不含垂直范围判断）。
+     *
+     * <p>给可视化用：一帧只收集一次源方块，然后对每个显示格调用它，
+     * 避免每格都重新扫一遍世界。</p>
+     *
+     * @param spec 源的规则
+     * @param dx   方块中心 − 采样点 的 X
+     * @param dz   方块中心 − 采样点 的 Z
+     */
+    public static Vec2 contribution(FieldSpec spec, double dx, double dz) {
+        if (spec.mode() == FieldSpec.Mode.SCALAR) {
+            return Vec2.ZERO;
+        }
+        double dist = Math.hypot(dx, dz);
+        if (dist < 1e-6) {
+            return Vec2.ZERO;
+        }
+        int radius = FieldConfig.radius;
+        if (Math.max(Math.abs(dx), Math.abs(dz)) > radius + 0.5) {
+            return Vec2.ZERO;
+        }
+        double magnitude = spec.gain() * weight(spec, dist, radius) * spec.sign();
+        if (spec.mode() == FieldSpec.Mode.TANGENTIAL) {
+            return new Vec2((float) (dz / dist * magnitude), (float) (-dx / dist * magnitude));
+        }
+        return new Vec2((float) (dx / dist * magnitude), (float) (dz / dist * magnitude));
+    }
+
     /** 所有已知种类的最大覆盖半径，决定扫描方框的大小。 */
     private static double weight(FieldSpec spec, double d, int radius) {
         double w = switch (spec.falloff()) {

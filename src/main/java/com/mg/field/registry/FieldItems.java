@@ -1,0 +1,39 @@
+package com.mg.field.registry;
+
+import com.mg.field.FieldMod;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraftforge.registries.RegistryObject;
+
+/**
+ * 物品注册。目前只有一个「场域目镜」：戴在头上就能看见场。
+ */
+public final class FieldItems {
+
+    /** 场域目镜：头部槽装备，没有护甲值，只是"看见场"的开关。 */
+    public static final RegistryObject<Item> FIELD_GOGGLES = FieldBlocks.ITEMS.register("field_goggles",
+            () -> new Item(new Item.Properties()
+                    .setId(FieldBlocks.ITEMS.key("field_goggles"))
+                    .stacksTo(1)
+                    .component(DataComponents.EQUIPPABLE, Equippable.builder(EquipmentSlot.HEAD)
+                            .setSwappable(true)
+                            .build())));
+
+    private FieldItems() {
+    }
+
+    /**
+     * 触发类初始化。
+     *
+     * <p>DeferredRegister 的 {@code register} 必须在 {@code RegisterEvent} 之前调用；
+     * 如果这个类直到第一次被引用（比如客户端 tick 里查装备槽）才加载，
+     * 静态初始化就发生在注册事件之后，会抛
+     * "Cannot register new entries to DeferredRegister after RegisterEvent has been fired"。
+     * 所以模组构造时要主动调一次。</p>
+     */
+    public static void init() {
+        FieldMod.LOGGER.info("[field] 场域目镜已注册: {}", FIELD_GOGGLES.getId());
+    }
+}

@@ -62,6 +62,14 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+// 这个 MDK 开了 merge-source-sets：编译产物直接写进 build/sourceSets/main。
+// Gradle 增量状态一旦丢失（比如构建中途被打断），它会把这个目录里"不属于自己"的 class
+// 删掉；若 compileJava 此时判定 UP-TO-DATE，就不会补回来，Forge 于是扫到 0 个 mod 崩掉。
+// 这里关掉 compileJava 的 up-to-date 检查 —— 项目很小，重编译只要两秒，换绝对可靠。
+tasks.named('compileJava') {
+    outputs.upToDateWhen { false }
+}
+
 // 这个 MDK 开了 merge-source-sets，类会被合并到 build/sourceSets/main。
 // 如果构建中途被打断，这里可能只剩资源文件，Minecraft 会崩在
 // "constructed 0 mods ... mods that were not found"。
