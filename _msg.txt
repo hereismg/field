@@ -1,8 +1,0 @@
-feat: 魔力透镜改为后台线程扫描，范围扩到 24 格
-
-- ManaScanner 与 ServerLevel 解耦，改为接受 ValueSource，供 worker 线程用快照计算
-- ManaOverrides 新增 snapshot(cx, cy, cz, radius)，只复制立方体内的差量
-- ManaLensView 使用单线程池 "field-mana-scan" + AtomicBoolean 防重叠：
-  服务器线程抓快照，worker 线程计算，结果通过 volatile 发布给渲染线程
-- 默认扫描半径 12 -> 24（采样量约 6.7 倍，但不再占用服务器线程）
-- 数据包默认值同步更新
