@@ -3,6 +3,7 @@ package com.mg.field.client;
 import com.mg.field.FieldMod;
 import com.mg.field.config.FieldParams;
 import com.mg.field.mana.ManaField;
+import com.mg.field.mana.ManaFlowField;
 import com.mg.field.mana.ManaNoise;
 import com.mg.field.mana.ManaOverrides;
 import com.mg.field.mana.ManaScanner;
@@ -59,6 +60,7 @@ public final class ManaLensView {
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
 
     private static volatile List<ManaScanner.Extremum> current = List.of();
+    private static volatile ManaFlowField currentFlow;
     private static volatile long scannedAt;
     private static int tickCounter;
 
@@ -111,20 +113,79 @@ public final class ManaLensView {
             // 第二步：丢到后台线程，只用快照计算，不碰世界
             WORKER.submit(() -> {
                 try {
+                    ManaScanner.ValueSource source = (x, y, z) -> {
+                        int base = ManaNoise.base(seed, x, y, z);
+                        int delta = deltas.getOrDefault(BlockPos.asLong(x, y, z), 0);
+                        return net.minecraft.util.Mth.clamp(base + delta, ManaField.MIN, ManaField.MAX);
+                    };
                     List<ManaScanner.Extremum> found = ManaScanner.scan(
-                            center.getX(), center.getY(), center.getZ(), radius, maxEach, minSeparation,
-                            (x, y, z) -> {
-                                int base = ManaNoise.base(seed, x, y, z);
-                                int delta = deltas.getOrDefault(BlockPos.asLong(x, y, z), 0);
-                                return net.minecraft.util.Mth.clamp(base + delta, ManaField.MIN, ManaField.MAX);
-                            });
+                            center.getX(), center.getY(), center.getZ(), radius, maxEach, minSeparation, source);
                     current = found;
+
+                    if (FieldParams.lens.showFlow()) {
+                        ManaFlowField flow = ManaFlowField.build(center.getX(), center.getY(), center.getZ(),
+                                radius, FieldParams.lens.flowStep(), source);
+                        currentFlow = flow;
+                        FieldMod.LOGGER.info("[field] 流场已构建: {}³ 网格, step={}",
+                                flow.dim(), flow.step());
+                    } else {
+                        currentFlow = null;
+                    }
                     scannedAt = System.currentTimeMillis();
                 } finally {
                     BUSY.set(false);
                 }
             });
         });
+    }
+
+    /** 用短线段画出 ∇f 方向，验证流场是否正确。 */
+    private static void renderFlow(List<ManaScanner.Extremum> extremums) {
+        ManaFlowField flow = currentFlow;
+        if (flow == null || !FieldParams.lens.showFlow()) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) {
+            return;
+        }
+
+        int radius = FieldParams.lens.flowRadius();
+        int stride = Math.max(1, FieldParams.lens.flowStride());
+        int cell = flow.step() * stride;
+
+        // 采样点锚定在世界坐标上（对齐到 cell 的整数倍），
+        // 这样玩家移动时箭头不会跟着平移，只会在地图边缘出现/消失。
+        double px0 = minecraft.player.getX();
+        double py0 = minecraft.player.getY();
+        double pz0 = minecraft.player.getZ();
+        int startX = net.minecraft.util.Mth.floor((px0 - radius) / cell) * cell;
+        int startY = net.minecraft.util.Mth.floor((py0 - radius) / cell) * cell;
+        int startZ = net.minecraft.util.Mth.floor((pz0 - radius) / cell) * cell;
+
+        for (int wx = startX; wx <= px0 + radius; wx += cell) {
+            for (int wy = startY; wy <= py0 + radius; wy += cell) {
+                for (int wz = startZ; wz <= pz0 + radius; wz += cell) {
+                    double px = wx + 0.5;
+                    double py = wy + 0.5;
+                    double pz = wz + 0.5;
+
+                    Vec3 gradient = flow.flowAt(px, py, pz);
+                    double length = gradient.length();
+                    if (length < 0.01) {
+                        continue;
+                    }
+                    int value = flow.valueAt(px, py, pz);
+                    int color = value >= 0 ? PEAK_COLOR : VALLEY_COLOR;
+                    Vec3 start = new Vec3(px, py, pz);
+                    Vec3 end = start.add(gradient.scale(1.2 / length));
+                    // 原生箭头：自带箭头头，方向一目了然
+                    Gizmos.arrow(start, end, color, 3.0f)
+                            .setAlwaysOnTop()
+                            .persistForMillis(PERSIST_MS);
+                }
+            }
+        }
     }
 
     @SubscribeEvent
@@ -140,6 +201,7 @@ public final class ManaLensView {
 
         SimpleGizmoCollector collector = new SimpleGizmoCollector();
         try (var ignored = Gizmos.withCollector(collector)) {
+            renderFlow(extremums);
             for (ManaScanner.Extremum extremum : extremums) {
                 int color = extremum.peak() ? PEAK_COLOR : VALLEY_COLOR;
                 BlockPos pos = extremum.pos();

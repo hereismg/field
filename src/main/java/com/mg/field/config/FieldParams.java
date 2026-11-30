@@ -47,6 +47,10 @@ public final class FieldParams {
     public static final int DEFAULT_MANA_HIGH_OCTAVES = 2;
     public static final int DEFAULT_LENS_MIN_SEPARATION = 6;
     public static final boolean DEFAULT_LENS_SHOW_VALUES = true;
+    public static final boolean DEFAULT_LENS_SHOW_FLOW = true;
+    public static final int DEFAULT_LENS_FLOW_STEP = 3;
+    public static final int DEFAULT_LENS_FLOW_RADIUS = 12;
+    public static final int DEFAULT_LENS_FLOW_STRIDE = 2;
 
     // ------------------------------------------------------------------ 数据
 
@@ -95,20 +99,26 @@ public final class FieldParams {
     }
 
     public record LensSection(int radius, int maxEach, int refreshTicks, int displayMs,
-                              int minSeparation, boolean showValues) {
+                              int minSeparation, boolean showValues,
+                              boolean showFlow, int flowStep, int flowRadius, int flowStride) {
         public static final Codec<LensSection> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.INT.optionalFieldOf("radius", DEFAULT_LENS_RADIUS).forGetter(LensSection::radius),
                 Codec.INT.optionalFieldOf("maxEach", DEFAULT_LENS_MAX_EACH).forGetter(LensSection::maxEach),
                 Codec.INT.optionalFieldOf("refreshTicks", DEFAULT_LENS_REFRESH_TICKS).forGetter(LensSection::refreshTicks),
                 Codec.INT.optionalFieldOf("displayMs", DEFAULT_LENS_DISPLAY_MS).forGetter(LensSection::displayMs),
                 Codec.INT.optionalFieldOf("minSeparation", DEFAULT_LENS_MIN_SEPARATION).forGetter(LensSection::minSeparation),
-                Codec.BOOL.optionalFieldOf("showValues", DEFAULT_LENS_SHOW_VALUES).forGetter(LensSection::showValues)
+                Codec.BOOL.optionalFieldOf("showValues", DEFAULT_LENS_SHOW_VALUES).forGetter(LensSection::showValues),
+                Codec.BOOL.optionalFieldOf("showFlow", DEFAULT_LENS_SHOW_FLOW).forGetter(LensSection::showFlow),
+                Codec.INT.optionalFieldOf("flowStep", DEFAULT_LENS_FLOW_STEP).forGetter(LensSection::flowStep),
+                Codec.INT.optionalFieldOf("flowRadius", DEFAULT_LENS_FLOW_RADIUS).forGetter(LensSection::flowRadius),
+                Codec.INT.optionalFieldOf("flowStride", DEFAULT_LENS_FLOW_STRIDE).forGetter(LensSection::flowStride)
         ).apply(i, LensSection::new));
 
         public static LensSection defaults() {
             return new LensSection(DEFAULT_LENS_RADIUS, DEFAULT_LENS_MAX_EACH,
                     DEFAULT_LENS_REFRESH_TICKS, DEFAULT_LENS_DISPLAY_MS, DEFAULT_LENS_MIN_SEPARATION,
-                    DEFAULT_LENS_SHOW_VALUES);
+                    DEFAULT_LENS_SHOW_VALUES, DEFAULT_LENS_SHOW_FLOW, DEFAULT_LENS_FLOW_STEP,
+                    DEFAULT_LENS_FLOW_RADIUS, DEFAULT_LENS_FLOW_STRIDE);
         }
     }
 
@@ -188,7 +198,11 @@ public final class FieldParams {
                 (int) clamp(all.lens().refreshTicks(), 5, 400),
                 (int) clamp(all.lens().displayMs(), 200, 60000),
                 (int) clamp(all.lens().minSeparation(), 0, 32),
-                all.lens().showValues());
+                all.lens().showValues(),
+                all.lens().showFlow(),
+                (int) clamp(all.lens().flowStep(), 1, 8),
+                (int) clamp(all.lens().flowRadius(), 2, 32),
+                (int) clamp(all.lens().flowStride(), 1, 8));
 
         mana = new ManaSection(
                 clamp(all.mana().lowFreq(), 0.0001, 1.0),

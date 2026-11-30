@@ -24,7 +24,11 @@
     "refreshTicks": 40,
     "displayMs": 6000,
     "minSeparation": 6,
-    "showValues": true
+    "showValues": true,
+    "showFlow": true,
+    "flowStep": 3,
+    "flowRadius": 12,
+    "flowStride": 2
   },
   "mana": {
     "lowFreq": 0.002,
