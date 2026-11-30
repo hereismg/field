@@ -31,17 +31,22 @@ public final class FieldParams {
     public static final int DEFAULT_WAND_RADIUS = 1;
     public static final int DEFAULT_WAND_COST = 1;
 
-    public static final int DEFAULT_LENS_RADIUS = 12;
+    public static final int DEFAULT_LENS_RADIUS = 24;
     public static final int DEFAULT_LENS_MAX_EACH = 48;
     public static final int DEFAULT_LENS_REFRESH_TICKS = 40;
     public static final int DEFAULT_LENS_DISPLAY_MS = 6000;
 
-    public static final double DEFAULT_MANA_LOW_FREQ = 0.004;
-    public static final double DEFAULT_MANA_MID_FREQ = 0.02;
-    public static final double DEFAULT_MANA_HIGH_FREQ = 0.08;
+    public static final double DEFAULT_MANA_LOW_FREQ = 0.002;
+    public static final double DEFAULT_MANA_MID_FREQ = 0.008;
+    public static final double DEFAULT_MANA_HIGH_FREQ = 0.03;
     public static final double DEFAULT_MANA_LOW_WEIGHT = 0.6;
     public static final double DEFAULT_MANA_MID_WEIGHT = 0.3;
-    public static final double DEFAULT_MANA_HIGH_WEIGHT = 0.1;
+    public static final double DEFAULT_MANA_HIGH_WEIGHT = 0.05;
+    public static final int DEFAULT_MANA_LOW_OCTAVES = 3;
+    public static final int DEFAULT_MANA_MID_OCTAVES = 3;
+    public static final int DEFAULT_MANA_HIGH_OCTAVES = 2;
+    public static final int DEFAULT_LENS_MIN_SEPARATION = 6;
+    public static final boolean DEFAULT_LENS_SHOW_VALUES = true;
 
     // ------------------------------------------------------------------ 数据
 
@@ -89,34 +94,43 @@ public final class FieldParams {
         }
     }
 
-    public record LensSection(int radius, int maxEach, int refreshTicks, int displayMs) {
+    public record LensSection(int radius, int maxEach, int refreshTicks, int displayMs,
+                              int minSeparation, boolean showValues) {
         public static final Codec<LensSection> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.INT.optionalFieldOf("radius", DEFAULT_LENS_RADIUS).forGetter(LensSection::radius),
                 Codec.INT.optionalFieldOf("maxEach", DEFAULT_LENS_MAX_EACH).forGetter(LensSection::maxEach),
                 Codec.INT.optionalFieldOf("refreshTicks", DEFAULT_LENS_REFRESH_TICKS).forGetter(LensSection::refreshTicks),
-                Codec.INT.optionalFieldOf("displayMs", DEFAULT_LENS_DISPLAY_MS).forGetter(LensSection::displayMs)
+                Codec.INT.optionalFieldOf("displayMs", DEFAULT_LENS_DISPLAY_MS).forGetter(LensSection::displayMs),
+                Codec.INT.optionalFieldOf("minSeparation", DEFAULT_LENS_MIN_SEPARATION).forGetter(LensSection::minSeparation),
+                Codec.BOOL.optionalFieldOf("showValues", DEFAULT_LENS_SHOW_VALUES).forGetter(LensSection::showValues)
         ).apply(i, LensSection::new));
 
         public static LensSection defaults() {
             return new LensSection(DEFAULT_LENS_RADIUS, DEFAULT_LENS_MAX_EACH,
-                    DEFAULT_LENS_REFRESH_TICKS, DEFAULT_LENS_DISPLAY_MS);
+                    DEFAULT_LENS_REFRESH_TICKS, DEFAULT_LENS_DISPLAY_MS, DEFAULT_LENS_MIN_SEPARATION,
+                    DEFAULT_LENS_SHOW_VALUES);
         }
     }
 
     public record ManaSection(double lowFreq, double midFreq, double highFreq,
-                              double lowWeight, double midWeight, double highWeight) {
+                              double lowWeight, double midWeight, double highWeight,
+                              int lowOctaves, int midOctaves, int highOctaves) {
         public static final Codec<ManaSection> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.DOUBLE.optionalFieldOf("lowFreq", DEFAULT_MANA_LOW_FREQ).forGetter(ManaSection::lowFreq),
                 Codec.DOUBLE.optionalFieldOf("midFreq", DEFAULT_MANA_MID_FREQ).forGetter(ManaSection::midFreq),
                 Codec.DOUBLE.optionalFieldOf("highFreq", DEFAULT_MANA_HIGH_FREQ).forGetter(ManaSection::highFreq),
                 Codec.DOUBLE.optionalFieldOf("lowWeight", DEFAULT_MANA_LOW_WEIGHT).forGetter(ManaSection::lowWeight),
                 Codec.DOUBLE.optionalFieldOf("midWeight", DEFAULT_MANA_MID_WEIGHT).forGetter(ManaSection::midWeight),
-                Codec.DOUBLE.optionalFieldOf("highWeight", DEFAULT_MANA_HIGH_WEIGHT).forGetter(ManaSection::highWeight)
+                Codec.DOUBLE.optionalFieldOf("highWeight", DEFAULT_MANA_HIGH_WEIGHT).forGetter(ManaSection::highWeight),
+                Codec.INT.optionalFieldOf("lowOctaves", DEFAULT_MANA_LOW_OCTAVES).forGetter(ManaSection::lowOctaves),
+                Codec.INT.optionalFieldOf("midOctaves", DEFAULT_MANA_MID_OCTAVES).forGetter(ManaSection::midOctaves),
+                Codec.INT.optionalFieldOf("highOctaves", DEFAULT_MANA_HIGH_OCTAVES).forGetter(ManaSection::highOctaves)
         ).apply(i, ManaSection::new));
 
         public static ManaSection defaults() {
             return new ManaSection(DEFAULT_MANA_LOW_FREQ, DEFAULT_MANA_MID_FREQ, DEFAULT_MANA_HIGH_FREQ,
-                    DEFAULT_MANA_LOW_WEIGHT, DEFAULT_MANA_MID_WEIGHT, DEFAULT_MANA_HIGH_WEIGHT);
+                    DEFAULT_MANA_LOW_WEIGHT, DEFAULT_MANA_MID_WEIGHT, DEFAULT_MANA_HIGH_WEIGHT,
+                    DEFAULT_MANA_LOW_OCTAVES, DEFAULT_MANA_MID_OCTAVES, DEFAULT_MANA_HIGH_OCTAVES);
         }
     }
 
@@ -172,7 +186,9 @@ public final class FieldParams {
                 (int) clamp(all.lens().radius(), 2, 32),
                 (int) clamp(all.lens().maxEach(), 1, 256),
                 (int) clamp(all.lens().refreshTicks(), 5, 400),
-                (int) clamp(all.lens().displayMs(), 200, 60000));
+                (int) clamp(all.lens().displayMs(), 200, 60000),
+                (int) clamp(all.lens().minSeparation(), 0, 32),
+                all.lens().showValues());
 
         mana = new ManaSection(
                 clamp(all.mana().lowFreq(), 0.0001, 1.0),
@@ -180,7 +196,10 @@ public final class FieldParams {
                 clamp(all.mana().highFreq(), 0.0001, 1.0),
                 clamp(all.mana().lowWeight(), -10.0, 10.0),
                 clamp(all.mana().midWeight(), -10.0, 10.0),
-                clamp(all.mana().highWeight(), -10.0, 10.0));
+                clamp(all.mana().highWeight(), -10.0, 10.0),
+                (int) clamp(all.mana().lowOctaves(), 1, 8),
+                (int) clamp(all.mana().midOctaves(), 1, 8),
+                (int) clamp(all.mana().highOctaves(), 1, 8));
 
         ManaNoise.invalidate();
     }

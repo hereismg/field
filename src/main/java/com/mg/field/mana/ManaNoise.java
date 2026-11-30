@@ -29,13 +29,6 @@ public final class ManaNoise {
     private static final long SALT_MID = 0x13198A2E03707344L;
     private static final long SALT_HIGH = 0xA4093822299F31D0L;
 
-    private static final NormalNoise LOW_DEF = NormalNoise.builder()
-            .setBaseOctave(-6).setOctaveCount(4).build();
-    private static final NormalNoise MID_DEF = NormalNoise.builder()
-            .setBaseOctave(-3).setOctaveCount(5).build();
-    private static final NormalNoise HIGH_DEF = NormalNoise.builder()
-            .setBaseOctave(0).setOctaveCount(3).build();
-
     private static final Map<Long, Samplers> CACHE = new ConcurrentHashMap<>();
 
     private ManaNoise() {
@@ -65,9 +58,16 @@ public final class ManaNoise {
     }
 
     private static Samplers create(long seed) {
+        var mana = FieldParams.mana;
+        NormalNoise lowDef = NormalNoise.builder()
+                .setBaseOctave(-6).setOctaveCount(mana.lowOctaves()).build();
+        NormalNoise midDef = NormalNoise.builder()
+                .setBaseOctave(-3).setOctaveCount(mana.midOctaves()).build();
+        NormalNoise highDef = NormalNoise.builder()
+                .setBaseOctave(0).setOctaveCount(mana.highOctaves()).build();
         return new Samplers(
-                LOW_DEF.create(RandomSource.create(seed ^ SALT_LOW)),
-                MID_DEF.create(RandomSource.create(seed ^ SALT_MID)),
-                HIGH_DEF.create(RandomSource.create(seed ^ SALT_HIGH)));
+                lowDef.create(RandomSource.create(seed ^ SALT_LOW)),
+                midDef.create(RandomSource.create(seed ^ SALT_MID)),
+                highDef.create(RandomSource.create(seed ^ SALT_HIGH)));
     }
 }

@@ -2,6 +2,9 @@ package com.mg.field.client;
 
 import com.mg.field.FieldMod;
 import com.mg.field.config.FieldParams;
+import com.mg.field.mana.ManaField;
+import com.mg.field.mana.ManaNoise;
+import com.mg.field.mana.ManaOverrides;
 import com.mg.field.mana.ManaScanner;
 import com.mg.field.registry.FieldItems;
 import net.minecraft.client.Minecraft;
@@ -10,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.SimpleGizmoCollector;
+import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -19,6 +23,10 @@ import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 魔力透镜的可视化：手持透镜时定期扫描周围魔力场，把局部峰/谷画成标记。
@@ -41,6 +49,14 @@ public final class ManaLensView {
     private static final float BEAM_WIDTH = 0.25f;
     /** 竖线高度。 */
     private static final double BEAM_HEIGHT = 2.2;
+
+    /** 单线程池：一次只跑一个扫描，避免重叠。 */
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "field-mana-scan");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final AtomicBoolean BUSY = new AtomicBoolean(false);
 
     private static volatile List<ManaScanner.Extremum> current = List.of();
     private static volatile long scannedAt;
@@ -71,18 +87,43 @@ public final class ManaLensView {
         if (server == null) {
             return;
         }
+        if (!BUSY.compareAndSet(false, true)) {
+            return;
+        }
+
         BlockPos center = minecraft.player.blockPosition();
         var dimension = minecraft.player.level().dimension();
+        int radius = FieldParams.lens.radius();
+        int maxEach = FieldParams.lens.maxEach();
+        int minSeparation = FieldParams.lens.minSeparation();
 
+        // 第一步：在服务器线程上把需要的只读数据抓成快照
         server.execute(() -> {
             ServerLevel level = server.getLevel(dimension);
             if (level == null) {
+                BUSY.set(false);
                 return;
             }
-            List<ManaScanner.Extremum> found = ManaScanner.scan(level, center, FieldParams.lens.radius(), FieldParams.lens.maxEach());
-            current = found;
-            scannedAt = System.currentTimeMillis();
-            FieldMod.LOGGER.info("[field] 魔力扫描半径 {}: 峰谷共 {} 个", FieldParams.lens.radius(), found.size());
+            long seed = level.getSeed();
+            Map<Long, Integer> deltas = ManaOverrides.get(level)
+                    .snapshot(center.getX(), center.getY(), center.getZ(), radius);
+
+            // 第二步：丢到后台线程，只用快照计算，不碰世界
+            WORKER.submit(() -> {
+                try {
+                    List<ManaScanner.Extremum> found = ManaScanner.scan(
+                            center.getX(), center.getY(), center.getZ(), radius, maxEach, minSeparation,
+                            (x, y, z) -> {
+                                int base = ManaNoise.base(seed, x, y, z);
+                                int delta = deltas.getOrDefault(BlockPos.asLong(x, y, z), 0);
+                                return net.minecraft.util.Mth.clamp(base + delta, ManaField.MIN, ManaField.MAX);
+                            });
+                    current = found;
+                    scannedAt = System.currentTimeMillis();
+                } finally {
+                    BUSY.set(false);
+                }
+            });
         });
     }
 
@@ -114,6 +155,15 @@ public final class ManaLensView {
                 Gizmos.line(center, center.add(0.0, BEAM_HEIGHT, 0.0), color, BEAM_WIDTH)
                         .setAlwaysOnTop()
                         .persistForMillis(PERSIST_MS);
+
+                if (FieldParams.lens.showValues()) {
+                    String label = (extremum.peak() ? "+" : "") + extremum.value();
+                    Gizmos.billboardText(label,
+                                    center.add(0.0, BEAM_HEIGHT + 0.35, 0.0),
+                                    TextGizmo.Style.forColor(color).withScale(1.0f))
+                            .setAlwaysOnTop()
+                            .persistForMillis(PERSIST_MS);
+                }
             }
         }
         minecraft.levelRenderer.addMainThreadGizmos(collector.drainGizmos());

@@ -19,17 +19,22 @@
     "cost": 1
   },
   "lens": {
-    "radius": 12,
+    "radius": 24,
     "maxEach": 48,
     "refreshTicks": 40,
-    "displayMs": 6000
+    "displayMs": 6000,
+    "minSeparation": 6,
+    "showValues": true
   },
   "mana": {
-    "lowFreq": 0.004,
-    "midFreq": 0.02,
-    "highFreq": 0.08,
+    "lowFreq": 0.002,
+    "midFreq": 0.008,
+    "highFreq": 0.03,
     "lowWeight": 0.6,
     "midWeight": 0.3,
-    "highWeight": 0.1
+    "highWeight": 0.05,
+    "lowOctaves": 3,
+    "midOctaves": 3,
+    "highOctaves": 2
   }
 }

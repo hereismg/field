@@ -75,6 +75,25 @@ public final class ManaOverrides extends SavedData {
         setDirty();
     }
 
+    /**
+     * 复制某个立方体范围内的差量，供后台线程只读使用。
+     *
+     * <p>SavedData 的 Map 不是线程安全的，worker 线程必须用这份快照。</p>
+     */
+    public Map<Long, Integer> snapshot(int cx, int cy, int cz, int radius) {
+        Map<Long, Integer> copy = new HashMap<>();
+        int limit = radius + 1;
+        for (Map.Entry<Long, Integer> entry : deltas.entrySet()) {
+            BlockPos pos = BlockPos.of(entry.getKey());
+            if (Math.abs(pos.getX() - cx) <= limit
+                    && Math.abs(pos.getY() - cy) <= limit
+                    && Math.abs(pos.getZ() - cz) <= limit) {
+                copy.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return copy;
+    }
+
     public static ManaOverrides get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(TYPE);
     }
