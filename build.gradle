@@ -68,6 +68,10 @@ tasks.withType(JavaCompile).configureEach {
 // 这里关掉 compileJava 的 up-to-date 检查 —— 项目很小，重编译只要两秒，换绝对可靠。
 tasks.named('compileJava') {
     outputs.upToDateWhen { false }
+    // Gradle 关掉 up-to-date 还不够：javac 仍可能判定源码未变而一个类都不重编，
+    // 于是被删掉的内部类（如 FieldConfigScreen$ValueSlider）永远补不回来。
+    // 项目很小，全量编译只要 2~3 秒。
+    options.incremental = false
 }
 
 // 这个 MDK 开了 merge-source-sets，类会被合并到 build/sourceSets/main。
@@ -79,17 +83,17 @@ tasks.matching { it.name == 'runClient' || it.name == 'runServer' }.configureEac
     def outputDir = mergedMain
     doFirst {
         def dir = outputDir.get().asFile
-        def hasClass = false
+        def classCount = 0
         if (dir.isDirectory()) {
             dir.eachFileRecurse { f ->
                 if (f.name.endsWith('.class')) {
-                    hasClass = true
+                    classCount++
                 }
             }
         }
-        if (!hasClass) {
+        if (classCount < 20) {
             throw new GradleException(
-                    "build/sourceSets/main 里没有编译产物，Minecraft 会因为找不到 @Mod 类而崩溃。\n" +
+                    "build/sourceSets/main 里只有 ${classCount} 个 class，产物不完整，可能崩在 NoClassDefFoundError。\n" +
                     "先执行:  .\\gradlew clean build   然后再 runClient")
         }
     }

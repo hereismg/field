@@ -1,0 +1,35 @@
+{
+  "field": {
+    "gain": 0.015,
+    "drag": 0.85,
+    "radius": 3,
+    "affectMobs": false
+  },
+  "ironBall": {
+    "fieldInfluence": 0.1,
+    "maxSpeed": 20.0,
+    "maxAccel": 0.5,
+    "baseDamage": 5,
+    "impactMultiplier": 4.0,
+    "minImpactSpeed": 0.3,
+    "groundFriction": 0.9
+  },
+  "wand": {
+    "radius": 1,
+    "cost": 1
+  },
+  "lens": {
+    "radius": 12,
+    "maxEach": 48,
+    "refreshTicks": 40,
+    "displayMs": 6000
+  },
+  "mana": {
+    "lowFreq": 0.004,
+    "midFreq": 0.02,
+    "highFreq": 0.08,
+    "lowWeight": 0.6,
+    "midWeight": 0.3,
+    "highWeight": 0.1
+  }
+}

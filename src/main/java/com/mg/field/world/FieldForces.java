@@ -1,7 +1,7 @@
 package com.mg.field.world;
 
 import com.mg.field.FieldMod;
-import com.mg.field.config.FieldConfig;
+import com.mg.field.config.FieldParams;
 import com.mg.field.core.Vec3f;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -55,7 +55,7 @@ public final class FieldForces {
         if (a.isZero()) {
             return;
         }
-        double gain = FieldConfig.gain;
+        double gain = FieldParams.field.gain();
         player.addDeltaMovement(new Vec3(a.x() * gain, a.y() * gain, a.z() * gain));
     }
 

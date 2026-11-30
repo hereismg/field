@@ -1,6 +1,6 @@
 package com.mg.field.world;
 
-import com.mg.field.config.FieldConfig;
+import com.mg.field.config.FieldParams;
 import com.mg.field.core.FieldSpec;
 import com.mg.field.core.Vec3f;
 import com.mg.field.registry.FieldBlock;
@@ -35,7 +35,7 @@ public final class FieldSampler {
      */
     public static Sample sample(Level level, double x, double y, double z) {
         BlockPos mid = BlockPos.containing(x, y, z);
-        int radius = FieldConfig.radius;
+        int radius = FieldParams.field.radius();
 
         float fx = 0f;
         float fy = 0f;
@@ -97,7 +97,7 @@ public final class FieldSampler {
             return Vec3f.ZERO;
         }
 
-        int radius = FieldConfig.radius;
+        int radius = FieldParams.field.radius();
         if (Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))) > radius + 0.5) {
             return Vec3f.ZERO;
         }

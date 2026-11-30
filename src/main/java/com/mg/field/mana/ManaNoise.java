@@ -1,5 +1,6 @@
 package com.mg.field.mana;
 
+import com.mg.field.config.FieldParams;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.synth.Noise;
@@ -48,13 +49,19 @@ public final class ManaNoise {
     public static int base(long seed, int x, int y, int z) {
         Samplers s = CACHE.computeIfAbsent(seed, ManaNoise::create);
 
-        double v = s.low().get(x * 0.004, y * 0.004, z * 0.004) * 0.6
-                + s.mid().get(x * 0.02, y * 0.02, z * 0.02) * 0.3
-                + s.high().get(x * 0.08, y * 0.08, z * 0.08) * 0.1;
+        var mana = FieldParams.mana;
+        double v = s.low().get(x * mana.lowFreq(), y * mana.lowFreq(), z * mana.lowFreq()) * mana.lowWeight()
+                + s.mid().get(x * mana.midFreq(), y * mana.midFreq(), z * mana.midFreq()) * mana.midWeight()
+                + s.high().get(x * mana.highFreq(), y * mana.highFreq(), z * mana.highFreq()) * mana.highWeight();
 
         // 噪声大致落在 [-1,1]，先夹紧再压到 [0,1]，然后 smoothstep 整形
         float t = Mth.smoothstep((float) Mth.clamp(0.5 + v * 1.5, 0.0, 1.0));
         return Mth.clamp(Math.round(t * 255.0f) - 128, -128, 127);
+    }
+
+    /** 参数变化后清空缓存，下次采样用新参数重建。 */
+    public static void invalidate() {
+        CACHE.clear();
     }
 
     private static Samplers create(long seed) {

@@ -1,7 +1,7 @@
 package com.mg.field.entity;
 
 import com.mg.field.FieldMod;
-import com.mg.field.config.FieldConfig;
+import com.mg.field.config.FieldParams;
 import com.mg.field.core.Vec3f;
 import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldItems;
@@ -46,7 +46,7 @@ public class IronBall extends ThrowableItemProjectile {
     /** 放置态空气阻力。 */
     private static final double PLACED_DRAG = 0.98;
     /** 落地后的地面摩擦。 */
-    private static final double GROUND_FRICTION = 0.9;
+    private static final double GROUND_FRICTION = 0.9; // 已迁到数据包，占位保留
     /** 被玩家身体挤压时每 tick 获得的推速。 */
     private static final double PLAYER_PUSH = 0.08;
     private static int debugLogs;
@@ -139,14 +139,14 @@ public class IronBall extends ThrowableItemProjectile {
 
         Vec3 motion = getDeltaMovement();
         if (onGround()) {
-            setDeltaMovement(motion.x * GROUND_FRICTION, 0.0, motion.z * GROUND_FRICTION);
+            setDeltaMovement(motion.x * FieldParams.ironBall.groundFriction(), 0.0, motion.z * FieldParams.ironBall.groundFriction());
         }
     }
 
     /** 有速度地撞到生物时按动能结算伤害。 */
     private void damageTouchedEntities() {
         double speed = getDeltaMovement().length();
-        if (speed < FieldConfig.ironBallMinImpactSpeed) {
+        if (speed < FieldParams.ironBall.minImpactSpeed()) {
             return;
         }
         float damage = damageFor(speed);
@@ -181,10 +181,10 @@ public class IronBall extends ThrowableItemProjectile {
         if (a.isZero()) {
             return;
         }
-        double k = FieldConfig.ironBallFieldInfluence;
+        double k = FieldParams.ironBall.fieldInfluence();
         Vec3 force = new Vec3(a.x() * k, a.y() * k, a.z() * k);
         double magnitude = force.length();
-        double maxAccel = FieldConfig.ironBallMaxAccel;
+        double maxAccel = FieldParams.ironBall.maxAccel();
         if (maxAccel > 0 && magnitude > maxAccel) {
             force = force.scale(maxAccel / magnitude);
         }
@@ -202,7 +202,7 @@ public class IronBall extends ThrowableItemProjectile {
     private void clampSpeed() {
         Vec3 motion = getDeltaMovement();
         double speed = motion.length();
-        double maxSpeed = FieldConfig.ironBallMaxSpeed;
+        double maxSpeed = FieldParams.ironBall.maxSpeed();
         if (maxSpeed > 0 && speed > maxSpeed) {
             setDeltaMovement(motion.scale(maxSpeed / speed));
         }
@@ -310,7 +310,7 @@ public class IronBall extends ThrowableItemProjectile {
         Entity target = result.getEntity();
         if (isPlaced()) {
             double speed = getDeltaMovement().length();
-            if (speed >= FieldConfig.ironBallMinImpactSpeed) {
+            if (speed >= FieldParams.ironBall.minImpactSpeed()) {
                 float damage = damageFor(speed);
                 if (damage > 0) {
                     target.hurt(damageSources().thrown(this, getOwner()), damage);
@@ -350,8 +350,8 @@ public class IronBall extends ThrowableItemProjectile {
      * <p>参考长矛的动能结算，把「基础攻击力」换成了配置里的固定基础伤害。</p>
      */
     private static float damageFor(double speed) {
-        float base = (float) FieldConfig.ironBallDamage;
-        float fromSpeed = (float) Math.floor(Math.max(0.0, speed) * FieldConfig.ironBallImpactMultiplier);
+        float base = (float) FieldParams.ironBall.baseDamage();
+        float fromSpeed = (float) Math.floor(Math.max(0.0, speed) * FieldParams.ironBall.impactMultiplier());
         return base + fromSpeed;
     }
 

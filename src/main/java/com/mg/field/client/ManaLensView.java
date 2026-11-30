@@ -1,6 +1,7 @@
 package com.mg.field.client;
 
 import com.mg.field.FieldMod;
+import com.mg.field.config.FieldParams;
 import com.mg.field.mana.ManaScanner;
 import com.mg.field.registry.FieldItems;
 import net.minecraft.client.Minecraft;
@@ -29,10 +30,6 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = FieldMod.MODID, value = Dist.CLIENT)
 public final class ManaLensView {
 
-    private static final int RADIUS = 12;
-    private static final int MAX_EACH = 48;
-    private static final int SCAN_INTERVAL = 40;
-    private static final long DISPLAY_MS = 6000;
 
     private static final int PEAK_COLOR = 0xFFFFB347;
     private static final int VALLEY_COLOR = 0xFF6BC8FF;
@@ -66,7 +63,7 @@ public final class ManaLensView {
         }
 
         tickCounter++;
-        if (tickCounter % SCAN_INTERVAL != 0) {
+        if (tickCounter % FieldParams.lens.refreshTicks() != 0) {
             return;
         }
 
@@ -82,17 +79,17 @@ public final class ManaLensView {
             if (level == null) {
                 return;
             }
-            List<ManaScanner.Extremum> found = ManaScanner.scan(level, center, RADIUS, MAX_EACH);
+            List<ManaScanner.Extremum> found = ManaScanner.scan(level, center, FieldParams.lens.radius(), FieldParams.lens.maxEach());
             current = found;
             scannedAt = System.currentTimeMillis();
-            FieldMod.LOGGER.info("[field] 魔力扫描半径 {}: 峰谷共 {} 个", RADIUS, found.size());
+            FieldMod.LOGGER.info("[field] 魔力扫描半径 {}: 峰谷共 {} 个", FieldParams.lens.radius(), found.size());
         });
     }
 
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent.Post event) {
         List<ManaScanner.Extremum> extremums = current;
-        if (extremums.isEmpty() || System.currentTimeMillis() - scannedAt > DISPLAY_MS) {
+        if (extremums.isEmpty() || System.currentTimeMillis() - scannedAt > FieldParams.lens.displayMs()) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();

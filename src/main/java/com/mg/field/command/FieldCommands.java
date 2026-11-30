@@ -2,6 +2,7 @@ package com.mg.field.command;
 
 import com.mg.field.FieldMod;
 import com.mg.field.core.Vec3f;
+import com.mg.field.config.FieldParams;
 import com.mg.field.mana.ManaField;
 import com.mg.field.mana.ManaNoise;
 import com.mg.field.world.FieldSampler;
@@ -49,6 +50,16 @@ public final class FieldCommands {
                                             "[field] pos=(%.2f, %.2f, %.2f)  A=(%.3f, %.3f, %.3f)  B=%.3f",
                                             x, y, z, a.x(), a.y(), a.z(), b)),
                                     false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("params").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(String.format(
+                                    "[field] 参数: gain=%.3f drag=%.2f radius=%d | 铁球 speed=%.1f accel=%.2f dmg=%d x%.1f | 魔杖 r=%d cost=%d | 透镜 r=%d max=%d",
+                                    FieldParams.field.gain(), FieldParams.field.drag(), FieldParams.field.radius(),
+                                    FieldParams.ironBall.maxSpeed(), FieldParams.ironBall.maxAccel(),
+                                    FieldParams.ironBall.baseDamage(), FieldParams.ironBall.impactMultiplier(),
+                                    FieldParams.wand.radius(), FieldParams.wand.cost(),
+                                    FieldParams.lens.radius(), FieldParams.lens.maxEach())), false);
                             return 1;
                         }))
                         .then(Commands.literal("mana")

@@ -1,5 +1,6 @@
 package com.mg.field.item;
 
+import com.mg.field.config.FieldParams;
 import com.mg.field.mana.ManaField;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -21,10 +22,6 @@ import net.minecraft.world.level.Level;
  */
 public class ManaWandItem extends BowItem {
 
-    /** 3×3×3 的半径。 */
-    private static final int AREA_RADIUS = 1;
-    /** 每格消耗的点数。 */
-    private static final int COST_PER_BLOCK = 1;
     /** 至少拉弓多少 tick 才算施法。 */
     private static final int MIN_CHARGE = 5;
 
@@ -46,7 +43,7 @@ public class ManaWandItem extends BowItem {
         }
 
         BlockPos center = player.blockPosition();
-        if (!ManaField.consumeArea(server, center, AREA_RADIUS, COST_PER_BLOCK)) {
+        if (!ManaField.consumeArea(server, center, FieldParams.wand.radius(), FieldParams.wand.cost())) {
             if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                 serverPlayer.sendSystemMessage(
                         Component.literal("周围魔力不足").withStyle(ChatFormatting.RED), true);
