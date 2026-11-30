@@ -48,7 +48,8 @@ public final class ManaNoise {
                 + s.high().get(x * mana.highFreq(), y * mana.highFreq(), z * mana.highFreq()) * mana.highWeight();
 
         // 噪声大致落在 [-1,1]，先夹紧再压到 [0,1]，然后 smoothstep 整形
-        float t = Mth.smoothstep((float) Mth.clamp(0.5 + v * 1.5, 0.0, 1.0));
+        // 放大系数从 1.5 降到 0.7：避免大量采样被压到 -128/+127 两端
+        float t = Mth.smoothstep((float) Mth.clamp(0.5 + v * 0.7, 0.0, 1.0));
         return Mth.clamp(Math.round(t * 255.0f) - 128, -128, 127);
     }
 

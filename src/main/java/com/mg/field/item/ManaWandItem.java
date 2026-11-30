@@ -29,6 +29,17 @@ public class ManaWandItem extends BowItem {
         super(properties);
     }
 
+    /**
+     * 原版弓在 {@code use} 时会检查箭袋，没有箭就拒绝拉弓。
+     * 魔杖不需要弹药，所以这里直接开始使用。
+     */
+    @Override
+    public net.minecraft.world.InteractionResult use(Level level, net.minecraft.world.entity.player.Player player,
+                                                      net.minecraft.world.InteractionHand hand) {
+        player.startUsingItem(hand);
+        return net.minecraft.world.InteractionResult.CONSUME;
+    }
+
     @Override
     public boolean releaseUsing(ItemStack stack, Level level, LivingEntity user, int timeLeft) {
         if (!(user instanceof Player player)) {
@@ -43,7 +54,10 @@ public class ManaWandItem extends BowItem {
         }
 
         BlockPos center = player.blockPosition();
-        if (!ManaField.consumeArea(server, center, FieldParams.wand.radius(), FieldParams.wand.cost())) {
+        int areaRadius = FieldParams.wand.radius();
+        if (!ManaField.consumeArea(server, center, areaRadius, FieldParams.wand.cost())) {
+            int total = ManaField.total(server, center, areaRadius);
+            com.mg.field.FieldMod.LOGGER.info("[field] 魔杖失败: 区域魔力总和={}（需要 >0）", total);
             if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                 serverPlayer.sendSystemMessage(
                         Component.literal("周围魔力不足").withStyle(ChatFormatting.RED), true);
@@ -52,6 +66,17 @@ public class ManaWandItem extends BowItem {
                     SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.PLAYERS, 1.0f, 0.5f);
             return false;
         }
+
+        // 在玩家面前生成光球
+        net.minecraft.world.phys.Vec3 look = player.getLookAngle();
+        net.minecraft.world.phys.Vec3 spawn = player.getEyePosition().add(look.scale(1.2));
+        com.mg.field.entity.ManaOrb orb = new com.mg.field.entity.ManaOrb(level, player);
+        orb.setPos(spawn.x, spawn.y, spawn.z);
+        orb.shoot(look.x, look.y, look.z, (float) FieldParams.orb.speed(), 0.0f);
+        server.addFreshEntity(orb);
+
+        int after = ManaField.total(server, center, areaRadius);
+        com.mg.field.FieldMod.LOGGER.info("[field] 魔杖施法成功: 剩余区域魔力总和={}", after);
 
         // 成功：粒子 + 音效
         server.sendParticles(ParticleTypes.END_ROD,

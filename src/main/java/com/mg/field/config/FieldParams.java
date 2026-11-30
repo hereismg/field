@@ -59,6 +59,8 @@ public final class FieldParams {
     public static final int DEFAULT_LENS_MOTES_PER_PEAK = 2;
     public static final int DEFAULT_LENS_MOTE_INTERVAL = 10;
     public static final double DEFAULT_LENS_MOTE_RADIUS = 5.0;
+    public static final double DEFAULT_ORB_RADIUS = 3.0;
+    public static final double DEFAULT_ORB_SPEED = 1.4;
 
     // ------------------------------------------------------------------ 数据
 
@@ -183,19 +185,31 @@ public final class FieldParams {
         }
     }
 
+    public record OrbSection(double explosionRadius, double speed) {
+        public static final Codec<OrbSection> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.DOUBLE.optionalFieldOf("explosionRadius", DEFAULT_ORB_RADIUS).forGetter(OrbSection::explosionRadius),
+                Codec.DOUBLE.optionalFieldOf("speed", DEFAULT_ORB_SPEED).forGetter(OrbSection::speed)
+        ).apply(i, OrbSection::new));
+
+        public static OrbSection defaults() {
+            return new OrbSection(DEFAULT_ORB_RADIUS, DEFAULT_ORB_SPEED);
+        }
+    }
+
     public record All(FieldSection field, IronBallSection ironBall, WandSection wand,
-                      LensSection lens, ManaSection mana) {
+                      LensSection lens, ManaSection mana, OrbSection orb) {
         public static final Codec<All> CODEC = RecordCodecBuilder.create(i -> i.group(
                 FieldSection.CODEC.optionalFieldOf("field", FieldSection.defaults()).forGetter(All::field),
                 IronBallSection.CODEC.optionalFieldOf("ironBall", IronBallSection.defaults()).forGetter(All::ironBall),
                 WandSection.CODEC.optionalFieldOf("wand", WandSection.defaults()).forGetter(All::wand),
                 LensSection.CODEC.optionalFieldOf("lens", LensSection.defaults()).forGetter(All::lens),
-                ManaSection.CODEC.optionalFieldOf("mana", ManaSection.defaults()).forGetter(All::mana)
+                ManaSection.CODEC.optionalFieldOf("mana", ManaSection.defaults()).forGetter(All::mana),
+                OrbSection.CODEC.optionalFieldOf("orb", OrbSection.defaults()).forGetter(All::orb)
         ).apply(i, All::new));
 
         public static All defaults() {
             return new All(FieldSection.defaults(), IronBallSection.defaults(), WandSection.defaults(),
-                    LensSection.defaults(), ManaSection.defaults());
+                    LensSection.defaults(), ManaSection.defaults(), OrbSection.defaults());
         }
     }
 
@@ -206,6 +220,7 @@ public final class FieldParams {
     public static volatile WandSection wand = WandSection.defaults();
     public static volatile LensSection lens = LensSection.defaults();
     public static volatile ManaSection mana = ManaSection.defaults();
+    public static volatile OrbSection orb = OrbSection.defaults();
 
     private FieldParams() {
     }
@@ -263,6 +278,10 @@ public final class FieldParams {
                 (int) clamp(all.mana().lowOctaves(), 1, 8),
                 (int) clamp(all.mana().midOctaves(), 1, 8),
                 (int) clamp(all.mana().highOctaves(), 1, 8));
+
+        orb = new OrbSection(
+                clamp(all.orb().explosionRadius(), 0.0, 16.0),
+                clamp(all.orb().speed(), 0.1, 5.0));
 
         ManaNoise.invalidate();
     }

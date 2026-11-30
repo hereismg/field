@@ -54,15 +54,22 @@ public final class ManaField {
     /**
      * 消耗区域内的魔力：每格扣 {@code amount}。
      *
-     * @return 是否成功；只要有一格不足就整体不消耗
+     * <p>可用性按<b>区域总和</b>判定：总和 &lt;= 0 时无法施法；否则逐格扣除，
+     * 允许个别格子变成负值（它们本来就是负的，这正是魔力场的地貌）。</p>
+     *
+     * @return 是否成功；区域魔力枯竭时整体不消耗
      */
     public static boolean consumeArea(ServerLevel level, BlockPos center, int radius, int amount) {
         List<BlockPos> positions = new ArrayList<>();
+        int sum = 0;
         for (BlockPos pos : cube(center, radius)) {
-            if (get(level, pos) < amount) {
-                return false;
-            }
+            sum += get(level, pos);
             positions.add(pos.immutable());
+        }
+        // 只要区域内还有可抽取的空间就能施法：
+        // 全部格子都压到 MIN 时才真正枯竭。
+        if (sum <= positions.size() * (long) MIN) {
+            return false;
         }
         ManaOverrides overrides = ManaOverrides.get(level);
         for (BlockPos pos : positions) {

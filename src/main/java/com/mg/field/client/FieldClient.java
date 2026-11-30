@@ -6,6 +6,7 @@ import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldParticles;
 import net.minecraft.client.model.monster.slime.SmallSulfurCubeModel;
 import net.minecraft.client.renderer.entity.EntityRenderers;
+import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
@@ -34,6 +35,8 @@ public final class FieldClient {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         EntityRenderers.register(FieldEntities.IRON_BALL.get(), IronBallRenderer::new);
+        EntityRenderers.register(FieldEntities.MANA_ORB.get(),
+                context -> new ThrownItemRenderer<>(context, 1.0f, true));
         FieldMod.LOGGER.info("[field] client setup：实体渲染器已注册");
     }
 }
