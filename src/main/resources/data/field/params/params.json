@@ -25,10 +25,22 @@
     "displayMs": 6000,
     "minSeparation": 6,
     "showValues": true,
-    "showFlow": true,
-    "flowStep": 3,
-    "flowRadius": 12,
-    "flowStride": 2
+    "flow": {
+      "show": true,
+      "step": 3,
+      "radius": 12,
+      "stride": 2,
+      "particles": false,
+      "particleRate": 6,
+      "particleSpeed": 0.12,
+      "particleScale": 0.6
+    },
+    "motes": {
+      "show": true,
+      "perPeak": 2,
+      "interval": 10,
+      "radius": 5.0
+    }
   },
   "mana": {
     "lowFreq": 0.002,

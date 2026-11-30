@@ -51,6 +51,14 @@ public final class FieldParams {
     public static final int DEFAULT_LENS_FLOW_STEP = 3;
     public static final int DEFAULT_LENS_FLOW_RADIUS = 12;
     public static final int DEFAULT_LENS_FLOW_STRIDE = 2;
+    public static final boolean DEFAULT_LENS_FLOW_PARTICLES = true;
+    public static final int DEFAULT_LENS_FLOW_PARTICLE_RATE = 6;
+    public static final double DEFAULT_LENS_FLOW_PARTICLE_SPEED = 0.12;
+    public static final double DEFAULT_LENS_FLOW_PARTICLE_SCALE = 0.6;
+    public static final boolean DEFAULT_LENS_SHOW_MOTES = true;
+    public static final int DEFAULT_LENS_MOTES_PER_PEAK = 2;
+    public static final int DEFAULT_LENS_MOTE_INTERVAL = 10;
+    public static final double DEFAULT_LENS_MOTE_RADIUS = 5.0;
 
     // ------------------------------------------------------------------ 数据
 
@@ -98,9 +106,43 @@ public final class FieldParams {
         }
     }
 
+    public record FlowSection(boolean show, int step, int radius, int stride,
+                              boolean particles, int rate, double speed, double scale) {
+        public static final Codec<FlowSection> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.BOOL.optionalFieldOf("show", DEFAULT_LENS_SHOW_FLOW).forGetter(FlowSection::show),
+                Codec.INT.optionalFieldOf("step", DEFAULT_LENS_FLOW_STEP).forGetter(FlowSection::step),
+                Codec.INT.optionalFieldOf("radius", DEFAULT_LENS_FLOW_RADIUS).forGetter(FlowSection::radius),
+                Codec.INT.optionalFieldOf("stride", DEFAULT_LENS_FLOW_STRIDE).forGetter(FlowSection::stride),
+                Codec.BOOL.optionalFieldOf("particles", DEFAULT_LENS_FLOW_PARTICLES).forGetter(FlowSection::particles),
+                Codec.INT.optionalFieldOf("particleRate", DEFAULT_LENS_FLOW_PARTICLE_RATE).forGetter(FlowSection::rate),
+                Codec.DOUBLE.optionalFieldOf("particleSpeed", DEFAULT_LENS_FLOW_PARTICLE_SPEED).forGetter(FlowSection::speed),
+                Codec.DOUBLE.optionalFieldOf("particleScale", DEFAULT_LENS_FLOW_PARTICLE_SCALE).forGetter(FlowSection::scale)
+        ).apply(i, FlowSection::new));
+
+        public static FlowSection defaults() {
+            return new FlowSection(DEFAULT_LENS_SHOW_FLOW, DEFAULT_LENS_FLOW_STEP, DEFAULT_LENS_FLOW_RADIUS,
+                    DEFAULT_LENS_FLOW_STRIDE, DEFAULT_LENS_FLOW_PARTICLES, DEFAULT_LENS_FLOW_PARTICLE_RATE,
+                    DEFAULT_LENS_FLOW_PARTICLE_SPEED, DEFAULT_LENS_FLOW_PARTICLE_SCALE);
+        }
+    }
+
+    public record MoteSection(boolean show, int perPeak, int interval, double radius) {
+        public static final Codec<MoteSection> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.BOOL.optionalFieldOf("show", DEFAULT_LENS_SHOW_MOTES).forGetter(MoteSection::show),
+                Codec.INT.optionalFieldOf("perPeak", DEFAULT_LENS_MOTES_PER_PEAK).forGetter(MoteSection::perPeak),
+                Codec.INT.optionalFieldOf("interval", DEFAULT_LENS_MOTE_INTERVAL).forGetter(MoteSection::interval),
+                Codec.DOUBLE.optionalFieldOf("radius", DEFAULT_LENS_MOTE_RADIUS).forGetter(MoteSection::radius)
+        ).apply(i, MoteSection::new));
+
+        public static MoteSection defaults() {
+            return new MoteSection(DEFAULT_LENS_SHOW_MOTES, DEFAULT_LENS_MOTES_PER_PEAK,
+                    DEFAULT_LENS_MOTE_INTERVAL, DEFAULT_LENS_MOTE_RADIUS);
+        }
+    }
+
     public record LensSection(int radius, int maxEach, int refreshTicks, int displayMs,
                               int minSeparation, boolean showValues,
-                              boolean showFlow, int flowStep, int flowRadius, int flowStride) {
+                              FlowSection flow, MoteSection motes) {
         public static final Codec<LensSection> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.INT.optionalFieldOf("radius", DEFAULT_LENS_RADIUS).forGetter(LensSection::radius),
                 Codec.INT.optionalFieldOf("maxEach", DEFAULT_LENS_MAX_EACH).forGetter(LensSection::maxEach),
@@ -108,17 +150,14 @@ public final class FieldParams {
                 Codec.INT.optionalFieldOf("displayMs", DEFAULT_LENS_DISPLAY_MS).forGetter(LensSection::displayMs),
                 Codec.INT.optionalFieldOf("minSeparation", DEFAULT_LENS_MIN_SEPARATION).forGetter(LensSection::minSeparation),
                 Codec.BOOL.optionalFieldOf("showValues", DEFAULT_LENS_SHOW_VALUES).forGetter(LensSection::showValues),
-                Codec.BOOL.optionalFieldOf("showFlow", DEFAULT_LENS_SHOW_FLOW).forGetter(LensSection::showFlow),
-                Codec.INT.optionalFieldOf("flowStep", DEFAULT_LENS_FLOW_STEP).forGetter(LensSection::flowStep),
-                Codec.INT.optionalFieldOf("flowRadius", DEFAULT_LENS_FLOW_RADIUS).forGetter(LensSection::flowRadius),
-                Codec.INT.optionalFieldOf("flowStride", DEFAULT_LENS_FLOW_STRIDE).forGetter(LensSection::flowStride)
+                FlowSection.CODEC.optionalFieldOf("flow", FlowSection.defaults()).forGetter(LensSection::flow),
+                MoteSection.CODEC.optionalFieldOf("motes", MoteSection.defaults()).forGetter(LensSection::motes)
         ).apply(i, LensSection::new));
 
         public static LensSection defaults() {
-            return new LensSection(DEFAULT_LENS_RADIUS, DEFAULT_LENS_MAX_EACH,
-                    DEFAULT_LENS_REFRESH_TICKS, DEFAULT_LENS_DISPLAY_MS, DEFAULT_LENS_MIN_SEPARATION,
-                    DEFAULT_LENS_SHOW_VALUES, DEFAULT_LENS_SHOW_FLOW, DEFAULT_LENS_FLOW_STEP,
-                    DEFAULT_LENS_FLOW_RADIUS, DEFAULT_LENS_FLOW_STRIDE);
+            return new LensSection(DEFAULT_LENS_RADIUS, DEFAULT_LENS_MAX_EACH, DEFAULT_LENS_REFRESH_TICKS,
+                    DEFAULT_LENS_DISPLAY_MS, DEFAULT_LENS_MIN_SEPARATION, DEFAULT_LENS_SHOW_VALUES,
+                    FlowSection.defaults(), MoteSection.defaults());
         }
     }
 
@@ -199,10 +238,20 @@ public final class FieldParams {
                 (int) clamp(all.lens().displayMs(), 200, 60000),
                 (int) clamp(all.lens().minSeparation(), 0, 32),
                 all.lens().showValues(),
-                all.lens().showFlow(),
-                (int) clamp(all.lens().flowStep(), 1, 8),
-                (int) clamp(all.lens().flowRadius(), 2, 32),
-                (int) clamp(all.lens().flowStride(), 1, 8));
+                new FlowSection(
+                        all.lens().flow().show(),
+                        (int) clamp(all.lens().flow().step(), 1, 8),
+                        (int) clamp(all.lens().flow().radius(), 2, 32),
+                        (int) clamp(all.lens().flow().stride(), 1, 8),
+                        all.lens().flow().particles(),
+                        (int) clamp(all.lens().flow().rate(), 0, 40),
+                        clamp(all.lens().flow().speed(), 0.0, 1.0),
+                        clamp(all.lens().flow().scale(), 0.1, 3.0)),
+                new MoteSection(
+                        all.lens().motes().show(),
+                        (int) clamp(all.lens().motes().perPeak(), 0, 12),
+                        (int) clamp(all.lens().motes().interval(), 1, 200),
+                        clamp(all.lens().motes().radius(), 1.0, 16.0)));
 
         mana = new ManaSection(
                 clamp(all.mana().lowFreq(), 0.0001, 1.0),

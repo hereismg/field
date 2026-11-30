@@ -7,10 +7,12 @@ import com.mg.field.mana.ManaFlowField;
 import com.mg.field.mana.ManaNoise;
 import com.mg.field.mana.ManaOverrides;
 import com.mg.field.mana.ManaScanner;
+import com.mg.field.particle.ManaMoteOptions;
 import com.mg.field.registry.FieldItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.SimpleGizmoCollector;
@@ -81,6 +83,9 @@ public final class ManaLensView {
         }
 
         tickCounter++;
+        spawnFlowParticles(minecraft, tickCounter);
+        spawnMotes(minecraft, tickCounter);
+
         if (tickCounter % FieldParams.lens.refreshTicks() != 0) {
             return;
         }
@@ -120,11 +125,12 @@ public final class ManaLensView {
                     };
                     List<ManaScanner.Extremum> found = ManaScanner.scan(
                             center.getX(), center.getY(), center.getZ(), radius, maxEach, minSeparation, source);
-                    current = found;
+                    // 只展示峰，谷不显示
+                    current = found.stream().filter(ManaScanner.Extremum::peak).toList();
 
-                    if (FieldParams.lens.showFlow()) {
+                    if (FieldParams.lens.flow().show()) {
                         ManaFlowField flow = ManaFlowField.build(center.getX(), center.getY(), center.getZ(),
-                                radius, FieldParams.lens.flowStep(), source);
+                                radius, FieldParams.lens.flow().step(), source);
                         currentFlow = flow;
                         FieldMod.LOGGER.info("[field] 流场已构建: {}³ 网格, step={}",
                                 flow.dim(), flow.step());
@@ -139,10 +145,91 @@ public final class ManaLensView {
         });
     }
 
+    /** 在峰周围生成朝峰心飞行的蓝色光点。 */
+    private static void spawnMotes(Minecraft minecraft, int tick) {
+        if (!FieldParams.lens.motes().show() || minecraft.player == null || minecraft.level == null) {
+            return;
+        }
+        List<ManaScanner.Extremum> peaks = current;
+        if (peaks.isEmpty()) {
+            return;
+        }
+        int interval = Math.max(1, FieldParams.lens.motes().interval());
+        if (tick % interval != 0) {
+            return;
+        }
+
+        int perPeak = FieldParams.lens.motes().perPeak();
+        if (perPeak <= 0) {
+            return;
+        }
+        double radius = FieldParams.lens.motes().radius();
+        var random = minecraft.level.getRandom();
+
+        int peaksToUse = Math.min(peaks.size(), 6);
+        for (int i = 0; i < peaksToUse; i++) {
+            BlockPos peak = peaks.get(i).pos();
+            double tx = peak.getX() + 0.5;
+            double ty = peak.getY() + 0.5;
+            double tz = peak.getZ() + 0.5;
+
+            for (int j = 0; j < perPeak; j++) {
+                double angle = random.nextDouble() * Math.PI * 2;
+                double distance = radius * (0.5 + random.nextDouble() * 0.5);
+                double sx = tx + Math.cos(angle) * distance;
+                double sy = ty + (random.nextDouble() - 0.5) * radius;
+                double sz = tz + Math.sin(angle) * distance;
+
+                int color = 0x4FA8FF;   // 蓝色光点
+                minecraft.level.addParticle(
+                        new ManaMoteOptions((float) tx, (float) ty, (float) tz, color),
+                        sx, sy, sz, 0.0, 0.0, 0.0);
+            }
+        }
+    }
+
+    /** 沿梯度撒短命尘粒，制造"流动"的观感。 */
+    private static void spawnFlowParticles(Minecraft minecraft, int tick) {
+        ManaFlowField flow = currentFlow;
+        if (flow == null || minecraft.player == null || minecraft.level == null
+                || !FieldParams.lens.flow().particles()) {
+            return;
+        }
+        int rate = FieldParams.lens.flow().rate();
+        if (rate <= 0) {
+            return;
+        }
+
+        int radius = FieldParams.lens.flow().radius();
+        var random = minecraft.level.getRandom();
+        for (int i = 0; i < rate; i++) {
+            int ox = random.nextInt(radius * 2 + 1) - radius;
+            int oy = random.nextInt(radius * 2 + 1) - radius;
+            int oz = random.nextInt(radius * 2 + 1) - radius;
+            double px = minecraft.player.getX() + ox + 0.5;
+            double py = minecraft.player.getY() + oy + 0.5;
+            double pz = minecraft.player.getZ() + oz + 0.5;
+
+            Vec3 gradient = flow.flowAt(px, py, pz);
+            double length = gradient.length();
+            if (length < 0.5) {
+                continue;
+            }
+            double speed = FieldParams.lens.flow().speed();
+            Vec3 velocity = gradient.scale(speed / length);
+            int value = flow.valueAt(px, py, pz);
+            int rgb = value >= 0 ? PEAK_COLOR : VALLEY_COLOR;
+
+            minecraft.level.addParticle(
+                    new DustParticleOptions(rgb, (float) FieldParams.lens.flow().scale()),
+                    px, py, pz, velocity.x, velocity.y, velocity.z);
+        }
+    }
+
     /** 用短线段画出 ∇f 方向，验证流场是否正确。 */
     private static void renderFlow(List<ManaScanner.Extremum> extremums) {
         ManaFlowField flow = currentFlow;
-        if (flow == null || !FieldParams.lens.showFlow()) {
+        if (flow == null || !FieldParams.lens.flow().show()) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
@@ -150,8 +237,8 @@ public final class ManaLensView {
             return;
         }
 
-        int radius = FieldParams.lens.flowRadius();
-        int stride = Math.max(1, FieldParams.lens.flowStride());
+        int radius = FieldParams.lens.flow().radius();
+        int stride = Math.max(1, FieldParams.lens.flow().stride());
         int cell = flow.step() * stride;
 
         // 采样点锚定在世界坐标上（对齐到 cell 的整数倍），

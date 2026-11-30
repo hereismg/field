@@ -4,6 +4,7 @@ import com.mg.field.config.FieldClientConfig;
 import com.mg.field.config.FieldConfig;
 import com.mg.field.registry.FieldBlocks;
 import com.mg.field.registry.FieldEntities;
+import com.mg.field.registry.FieldParticles;
 import com.mg.field.registry.FieldItems;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -31,6 +32,7 @@ public final class FieldMod {
         FieldBlocks.BLOCKS.register(modBusGroup);
         FieldBlocks.ITEMS.register(modBusGroup);
         FieldEntities.ENTITIES.register(modBusGroup);
+        FieldParticles.PARTICLE_TYPES.register(modBusGroup);
         // 必须在 RegisterEvent 之前强制加载 FieldItems，否则它的静态初始化会晚到注册事件之后
         FieldItems.init();
 
