@@ -6,6 +6,7 @@
   ],
   "textures": {
     "0": "field:item/lightning_wand",
+    "particle": "field:item/lightning_wand",
     "1": "field:item/lightning_wand_outline"
   },
   "elements": [

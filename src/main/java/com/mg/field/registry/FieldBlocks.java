@@ -36,12 +36,21 @@ public final class FieldBlocks {
     /** 黏滞：只写标量场 B。 */
     public static final RegistryObject<Block> FIELD_STICKY = register("field_sticky", FieldKind.B, MapColor.COLOR_GREEN);
 
+    /** 绿光方块：绿宝石材质 + 红石火把式光环。 */
+    public static final RegistryObject<Block> GREEN_LIGHT = BLOCKS.register("green_light",
+            () -> new GreenLightBlock(BlockBehaviour.Properties.of()
+                    .setId(BLOCKS.key("green_light"))
+                    .mapColor(MapColor.EMERALD)
+                    .strength(1.5f)
+                    .lightLevel(state -> 15)));
+
     public static final RegistryObject<Item> FIELD_CORE_ITEM = item("field_core", FIELD_CORE);
     public static final RegistryObject<Item> FIELD_REPEL_ITEM = item("field_repel", FIELD_REPEL);
     public static final RegistryObject<Item> FIELD_CURL_ITEM = item("field_curl", FIELD_CURL);
     public static final RegistryObject<Item> FIELD_LONG_ITEM = item("field_long", FIELD_LONG);
     public static final RegistryObject<Item> FIELD_SHORT_ITEM = item("field_short", FIELD_SHORT);
     public static final RegistryObject<Item> FIELD_STICKY_ITEM = item("field_sticky", FIELD_STICKY);
+    public static final RegistryObject<Item> GREEN_LIGHT_ITEM = item("green_light", GREEN_LIGHT);
 
     private FieldBlocks() {
     }

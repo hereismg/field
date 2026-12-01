@@ -66,6 +66,7 @@ public final class FieldMod {
             event.accept(FieldBlocks.FIELD_LONG_ITEM);
             event.accept(FieldBlocks.FIELD_SHORT_ITEM);
             event.accept(FieldBlocks.FIELD_STICKY_ITEM);
+            event.accept(FieldBlocks.GREEN_LIGHT_ITEM);
         }
         if (event.getTabKey() == CreativeModeTabs.COMBAT) {
             event.accept(FieldItems.FIELD_GOGGLES);
