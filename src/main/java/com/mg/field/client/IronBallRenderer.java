@@ -1,5 +1,7 @@
 package com.mg.field.client;
 
+import com.mg.field.client.demo.TexturedPanelDemo;
+import com.mg.field.client.demo.WandModelDemo;
 import com.mg.field.entity.IronBall;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.monster.slime.SmallSulfurCubeModel;
@@ -48,6 +50,7 @@ public class IronBallRenderer extends EntityRenderer<IronBall, IronBallRenderSta
         state.ageInTicks = entity.tickCount + partialTick;
         state.fading = entity.isFading();
         state.fade = entity.fadeProgress();
+        state.placed = entity.isPlaced();
         // 延迟执行的回调不能读会变的集合，这里先拷好快照；放置态不动，不需要轨迹
         state.trail = entity.isPlaced() ? List.of() : IronBallTrail.snapshot(entity.getId());
     }
@@ -58,6 +61,15 @@ public class IronBallRenderer extends EntityRenderer<IronBall, IronBallRenderSta
         poseStack.pushPose();
         // 此时 poseStack 原点正好是实体位置，轨迹用它做局部坐标原点
         IronBallTrailRenderer.render(collector, poseStack, state);
+
+        // demo：entityCutout 贴图面板（飞行中的球上方，放置态与收束阶段不显示）
+        if (TexturedPanelDemo.ENABLED && !state.placed && !state.fading) {
+            TexturedPanelDemo.submit(collector, poseStack, camera);
+        }
+        // demo：把 JSON 模型（魔力魔杖）交给模型系统烘好后绘制
+        if (WandModelDemo.ENABLED && !state.placed && !state.fading) {
+            WandModelDemo.submit(collector, poseStack, camera);
+        }
 
         // 淡出阶段球体已经"消失"了，只留轨迹继续渲染
         if (!state.fading) {

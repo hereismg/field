@@ -21,4 +21,7 @@ public class IronBallRenderState extends SulfurCubeRenderState {
 
     /** 是否处于命中后的淡出阶段：球体模型不再绘制，只留轨迹。 */
     public boolean fading = false;
+
+    /** 是否是放置态（躺在地上不动），放置态没有轨迹也不挂 demo 面板。 */
+    public boolean placed = false;
 }
