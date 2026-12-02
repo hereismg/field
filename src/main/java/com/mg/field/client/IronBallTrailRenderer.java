@@ -1,6 +1,7 @@
 package com.mg.field.client;
 
 import com.mg.field.FieldMod;
+import com.mg.field.config.FieldClientConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -35,15 +36,11 @@ public final class IronBallTrailRenderer {
     /** 头部最大不透明度。加法混合下这就是亮度。 */
     private static final int MAX_ALPHA = 255;
 
-    /** 基础色相（度）。0=红 60=黄 120=绿 180=青 240=蓝 300=品红。 */
-    private static final float HUE_BASE = 200.0f;
     /** 头尾之间的色相差（度）。0 = 整条同色，40 = 尾巴偏冷/头偏暖。 */
     private static final float HUE_SPREAD = 0.0f;
     /** 色相绕一圈需要多少秒。0 = 不变色；8~12 是比较舒服的缓慢流动。 */
     private static final float HUE_CYCLE_SECONDS = 10.0f;
-    /** 尾部的饱和度：越高颜色越艳。 */
-    private static final float SATURATION_TAIL = 0.85f;
-    /** 头部的饱和度：越低越接近白热，加法混合下会显得更亮。 */
+    /** 头部的饱和度：越低越接近白热，加法混合下会显得更亮。尾部饱和度来自配置颜色。 */
     private static final float SATURATION_HEAD = 0.20f;
 
     // ------------------------------------------------------------------ 外层
@@ -54,10 +51,6 @@ public final class IronBallTrailRenderer {
     private static final float OUTER_TAIL_HALF_WIDTH = 0.10f;
     /** 外层最大不透明度：比内层暗，避免把内层糊住。 */
     private static final int OUTER_MAX_ALPHA = 110;
-    /** 外层颜色（0..1 的 RGB）。淡绿，改成别的颜色只调这三行。 */
-    private static final float OUTER_RED = 0.70f;
-    private static final float OUTER_GREEN = 1.00f;
-    private static final float OUTER_BLUE = 0.78f;
     /** 外层沿整条轨迹一共拧几圈。0 = 不扭。 */
     private static final float OUTER_TWIST_TURNS = 1.0f;
     /** 外层每秒自转几圈。0 = 不转。 */
@@ -137,8 +130,15 @@ public final class IronBallTrailRenderer {
         float[] bz = new float[count];
         buildFrames(tx, ty, tz, nx, ny, nz, bx, by, bz, count);
 
-        // ---------------- 内层：原来那道渐变光 ----------------
-        float fade = Math.max(0.0f, Math.min(1.0f, state.fade));
+        // ---------------- 内层：颜色来自配置（尾部用配置饱和度，头部偏向白热） ----------------
+        // 命中后的"消失"是收束而不是整体变淡：按剩余比例从尾部裁掉一段，可见部分越来越短
+        float remaining = Math.max(0.0f, Math.min(1.0f, state.fade));
+        int start = remaining >= 1.0f
+                ? 0
+                : Math.min(count - 1, (int) ((1.0f - remaining) * (count - 1)));
+        float[] innerHsv = rgbToHsv(FieldClientConfig.trailInnerRgb);
+        float innerHue = innerHsv[0];
+        float innerSaturation = innerHsv[1];
         float[] innerWidth = new float[count];
         int[] innerColors = new int[count];
         float hueShift = HUE_CYCLE_SECONDS > 0.0f
@@ -148,22 +148,22 @@ public final class IronBallTrailRenderer {
             float t = (float) i / (count - 1);
             innerWidth[i] = TAIL_HALF_WIDTH + (HEAD_HALF_WIDTH - TAIL_HALF_WIDTH) * t * t;
             // 尾部别直接归零，否则短轨迹时几乎什么都看不到
-            int alpha = (int) (MAX_ALPHA * (0.30f + 0.70f * t * t) * fade);
-            // 头部接近白热、尾部高饱和：看起来像一道带颜色的热光
-            float hue = HUE_BASE + HUE_SPREAD * (t - 0.5f) + hueShift;
-            float saturation = SATURATION_TAIL + (SATURATION_HEAD - SATURATION_TAIL) * t;
+            int alpha = (int) (MAX_ALPHA * (0.30f + 0.70f * t * t));
+            // 头部接近白热、尾部用配置里的饱和度：看起来像一道带颜色的热光
+            float hue = innerHue + HUE_SPREAD * (t - 0.5f) + hueShift;
+            float saturation = innerSaturation + (SATURATION_HEAD - innerSaturation) * t;
             innerColors[i] = hsvToArgb(hue, saturation, 1.0f, alpha);
         }
 
-        // ---------------- 外层：更粗、淡绿、边扭边转 ----------------
+        // ---------------- 外层：更粗、颜色来自配置、边扭边转 ----------------
         float[] outerWidth = new float[count];
         int[] outerColors = new int[count];
+        int outerRgb = FieldClientConfig.trailOuterRgb;
         for (int i = 0; i < count; i++) {
             float t = (float) i / (count - 1);
             outerWidth[i] = OUTER_TAIL_HALF_WIDTH + (OUTER_HEAD_HALF_WIDTH - OUTER_TAIL_HALF_WIDTH) * t * t;
-            int alpha = (int) (OUTER_MAX_ALPHA * (0.25f + 0.75f * t * t) * fade);
-            int rgb = (rgb(OUTER_RED) << 16) | (rgb(OUTER_GREEN) << 8) | rgb(OUTER_BLUE);
-            outerColors[i] = (alpha << 24) | rgb;
+            int alpha = (int) (OUTER_MAX_ALPHA * (0.25f + 0.75f * t * t));
+            outerColors[i] = (alpha << 24) | outerRgb;
         }
 
         // 外层截面沿轨迹逐渐拧转，再叠加一点随时间自转，看起来像一圈绕着光柱转的方框
@@ -188,12 +188,13 @@ public final class IronBallTrailRenderer {
         }
 
         collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, buffer) -> {
-            emitTube(buffer, pose, px, py, pz, nx, ny, nz, bx, by, bz, count, innerWidth, innerColors);
-            emitTube(buffer, pose, px, py, pz, onx, ony, onz, obx, oby, obz, count, outerWidth, outerColors);
+            emitTube(buffer, pose, px, py, pz, nx, ny, nz, bx, by, bz, count, start, innerWidth, innerColors);
+            emitTube(buffer, pose, px, py, pz, onx, ony, onz, obx, oby, obz, count, start, outerWidth, outerColors);
 
             if (!lambdaLogged) {
                 lambdaLogged = true;
-                FieldMod.LOGGER.info("[field] 轨迹棱柱: lambda 已执行，侧面={} 个（内层+外层）", (count - 1) * 8);
+                FieldMod.LOGGER.info("[field] 轨迹棱柱: lambda 已执行，起点={} 可见段={} 个（内层+外层）",
+                        start, (count - 1 - start) * 8);
             }
         });
     }
@@ -203,13 +204,14 @@ public final class IronBallTrailRenderer {
      *
      * @param nx/ny/nz 截面「法向」轴
      * @param bx/by/bz 截面「副法向」轴（与法向一起张成截面平面）
+     * @param start    从第几个点开始画；命中收束时这里会逐渐向后移，可见部分越来越短
      */
     private static void emitTube(VertexConsumer buffer, PoseStack.Pose pose,
                                  float[] px, float[] py, float[] pz,
                                  float[] nx, float[] ny, float[] nz,
                                  float[] bx, float[] by, float[] bz,
-                                 int count, float[] halfWidth, int[] colors) {
-        for (int i = 0; i < count - 1; i++) {
+                                 int count, int start, float[] halfWidth, int[] colors) {
+        for (int i = start; i < count - 1; i++) {
             float w0 = halfWidth[i];
             float w1 = halfWidth[i + 1];
             int c0 = colors[i];
@@ -275,8 +277,35 @@ public final class IronBallTrailRenderer {
         }
     }
 
-    private static int rgb(float channel) {
-        return Math.max(0, Math.min(255, (int) (channel * 255.0f)));
+    /**
+     * RGB → HSV（返回值数组：h 度、s 0..1、v 0..1）。
+     *
+     * <p>配置里给的是 #RRGGBB，而内层的光效是按「色相 + 饱和度」插值的，
+     * 所以渲染前先换算一次。</p>
+     */
+    private static float[] rgbToHsv(int rgb) {
+        float r = ((rgb >> 16) & 0xFF) / 255.0f;
+        float g = ((rgb >> 8) & 0xFF) / 255.0f;
+        float b = (rgb & 0xFF) / 255.0f;
+        float max = Math.max(r, Math.max(g, b));
+        float min = Math.min(r, Math.min(g, b));
+        float delta = max - min;
+
+        float hue;
+        if (delta < 1.0e-6f) {
+            hue = 0.0f;
+        } else if (max == r) {
+            hue = 60.0f * (((g - b) / delta) % 6.0f);
+        } else if (max == g) {
+            hue = 60.0f * ((b - r) / delta + 2.0f);
+        } else {
+            hue = 60.0f * ((r - g) / delta + 4.0f);
+        }
+        if (hue < 0.0f) {
+            hue += 360.0f;
+        }
+        float saturation = max <= 0.0f ? 0.0f : delta / max;
+        return new float[]{hue, saturation, max};
     }
 
     /** 截面四个角的符号：(x, z) 对应 N 与 B 的系数。 */

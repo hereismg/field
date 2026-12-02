@@ -44,6 +44,17 @@ public final class FieldClientConfig {
             .comment("场可视化最多绘制多少条折边")
             .defineInRange("maxEdges", 24000, 1000, 200000);
 
+    public static final ForgeConfigSpec.ConfigValue<String> TRAIL_INNER_COLOR = BUILDER
+            .comment("铁球轨迹内层颜色，格式 #RRGGBB。",
+                    "内层头部会自动偏向白热（低饱和），尾部使用这里配置的饱和度；",
+                    "色相会随时间缓慢旋转，转速由 IronBallTrailRenderer.HUE_CYCLE_SECONDS 控制。")
+            .define("trailInnerColor", "#e69e0e");
+
+    public static final ForgeConfigSpec.ConfigValue<String> TRAIL_OUTER_COLOR = BUILDER
+            .comment("铁球轨迹外层颜色，格式 #RRGGBB（默认淡绿）。",
+                    "外层比内层更粗、更透明，并沿轨迹扭转+自转。")
+            .define("trailOuterColor", "#15e44c");
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     public static volatile boolean frame = true;
@@ -53,6 +64,10 @@ public final class FieldClientConfig {
     public static volatile int maxCells = 48000;
     public static volatile int maxFaces = 20000;
     public static volatile int maxEdges = 24000;
+
+    /** 解析后的颜色（0xRRGGBB），渲染热路径直接读这两个。 */
+    public static volatile int trailInnerRgb = 0xE69E0E;
+    public static volatile int trailOuterRgb = 0x15E44C;
 
     private FieldClientConfig() {
     }
@@ -69,6 +84,33 @@ public final class FieldClientConfig {
         maxCells = MAX_CELLS.get();
         maxFaces = MAX_FACES.get();
         maxEdges = MAX_EDGES.get();
+        trailInnerRgb = parseColor(TRAIL_INNER_COLOR.get(), 0xE69E0E);
+        trailOuterRgb = parseColor(TRAIL_OUTER_COLOR.get(), 0x15E44C);
+        FieldMod.LOGGER.info("[field] 轨迹颜色: 内层=#{}, 外层=#{}",
+                String.format("%06X", trailInnerRgb), String.format("%06X", trailOuterRgb));
+    }
+
+    /**
+     * 解析 #RRGGBB 或 RRGGBB，失败时返回默认值。
+     *
+     * <p>配置项是纯字符串，写错不该让游戏崩，所以这里做兜底。</p>
+     */
+    public static int parseColor(String value, int fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        String text = value.trim();
+        if (text.startsWith("#")) {
+            text = text.substring(1);
+        }
+        if (text.length() != 6) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(text, 16) & 0xFFFFFF;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     public static void setFrame(boolean value) {
