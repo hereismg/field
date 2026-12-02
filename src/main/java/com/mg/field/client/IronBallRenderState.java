@@ -15,4 +15,10 @@ public class IronBallRenderState extends SulfurCubeRenderState {
 
     /** 世界坐标的轨迹点（旧 → 新）。空列表表示不画光带。 */
     public List<Vec3> trail = List.of();
+
+    /** 命中后的淡出比例：1 = 正常，0 = 完全消失。 */
+    public float fade = 1.0f;
+
+    /** 是否处于命中后的淡出阶段：球体模型不再绘制，只留轨迹。 */
+    public boolean fading = false;
 }

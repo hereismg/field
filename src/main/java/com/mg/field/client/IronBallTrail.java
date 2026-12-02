@@ -55,10 +55,20 @@ public final class IronBallTrail {
 
         SEEN.clear();
         for (Entity entity : entities) {
-            if (!(entity instanceof IronBall ball) || ball.isPlaced()) {
+            if (!(entity instanceof IronBall ball)) {
                 continue;
             }
             int id = ball.getId();
+
+            // 命中后的淡出阶段：冻结采样，但保留数据，让光柱能继续淡出
+            if (ball.isFading()) {
+                SEEN.add(id);
+                continue;
+            }
+            // 放置态不动，没有轨迹
+            if (ball.isPlaced()) {
+                continue;
+            }
             SEEN.add(id);
 
             ArrayDeque<Vec3> trail = TRAILS.computeIfAbsent(id, key -> new ArrayDeque<>(MAX_POINTS + 1));

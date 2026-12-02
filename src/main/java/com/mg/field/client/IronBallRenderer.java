@@ -46,6 +46,8 @@ public class IronBallRenderer extends EntityRenderer<IronBall, IronBallRenderSta
     public void extractRenderState(IronBall entity, IronBallRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
         state.ageInTicks = entity.tickCount + partialTick;
+        state.fading = entity.isFading();
+        state.fade = entity.fadeProgress();
         // 延迟执行的回调不能读会变的集合，这里先拷好快照；放置态不动，不需要轨迹
         state.trail = entity.isPlaced() ? List.of() : IronBallTrail.snapshot(entity.getId());
     }
@@ -57,11 +59,14 @@ public class IronBallRenderer extends EntityRenderer<IronBall, IronBallRenderSta
         // 此时 poseStack 原点正好是实体位置，轨迹用它做局部坐标原点
         IronBallTrailRenderer.render(collector, poseStack, state);
 
-        // 模型中心在碰撞箱底面中心，先抬高半个碰撞箱再缩放
-        poseStack.translate(0.0f, 0.25f, 0.0f);
-        poseStack.scale(SCALE, SCALE, SCALE);
-        collector.submitModel(this.model, state, poseStack, TEXTURE,
-                state.lightCoords, OverlayTexture.NO_OVERLAY, -1);
+        // 淡出阶段球体已经"消失"了，只留轨迹继续渲染
+        if (!state.fading) {
+            // 模型中心在碰撞箱底面中心，先抬高半个碰撞箱再缩放
+            poseStack.translate(0.0f, 0.25f, 0.0f);
+            poseStack.scale(SCALE, SCALE, SCALE);
+            collector.submitModel(this.model, state, poseStack, TEXTURE,
+                    state.lightCoords, OverlayTexture.NO_OVERLAY, -1);
+        }
         poseStack.popPose();
         super.submit(state, poseStack, collector, camera);
     }

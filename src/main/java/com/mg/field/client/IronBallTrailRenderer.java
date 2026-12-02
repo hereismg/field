@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.util.Util;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -33,6 +34,34 @@ public final class IronBallTrailRenderer {
     private static final float TAIL_HALF_WIDTH = 0.04f;
     /** 头部最大不透明度。加法混合下这就是亮度。 */
     private static final int MAX_ALPHA = 255;
+
+    /** 基础色相（度）。0=红 60=黄 120=绿 180=青 240=蓝 300=品红。 */
+    private static final float HUE_BASE = 200.0f;
+    /** 头尾之间的色相差（度）。0 = 整条同色，40 = 尾巴偏冷/头偏暖。 */
+    private static final float HUE_SPREAD = 0.0f;
+    /** 色相绕一圈需要多少秒。0 = 不变色；8~12 是比较舒服的缓慢流动。 */
+    private static final float HUE_CYCLE_SECONDS = 10.0f;
+    /** 尾部的饱和度：越高颜色越艳。 */
+    private static final float SATURATION_TAIL = 0.85f;
+    /** 头部的饱和度：越低越接近白热，加法混合下会显得更亮。 */
+    private static final float SATURATION_HEAD = 0.20f;
+
+    // ------------------------------------------------------------------ 外层
+
+    /** 外层头部截面半边长（格）。比内层明显更粗，形成一圈光晕。 */
+    private static final float OUTER_HEAD_HALF_WIDTH = 0.48f;
+    /** 外层尾部截面半边长（格）。 */
+    private static final float OUTER_TAIL_HALF_WIDTH = 0.10f;
+    /** 外层最大不透明度：比内层暗，避免把内层糊住。 */
+    private static final int OUTER_MAX_ALPHA = 110;
+    /** 外层颜色（0..1 的 RGB）。淡绿，改成别的颜色只调这三行。 */
+    private static final float OUTER_RED = 0.70f;
+    private static final float OUTER_GREEN = 1.00f;
+    private static final float OUTER_BLUE = 0.78f;
+    /** 外层沿整条轨迹一共拧几圈。0 = 不扭。 */
+    private static final float OUTER_TWIST_TURNS = 1.0f;
+    /** 外层每秒自转几圈。0 = 不转。 */
+    private static final float OUTER_SPIN_TURNS_PER_SECOND = 0.25f;
 
     /**
      * 是否正反各发一遍。
@@ -108,76 +137,146 @@ public final class IronBallTrailRenderer {
         float[] bz = new float[count];
         buildFrames(tx, ty, tz, nx, ny, nz, bx, by, bz, count);
 
-        // 截面尺寸与亮度：头粗尾细、头亮尾淡
-        float[] halfWidth = new float[count];
-        int[] colors = new int[count];
+        // ---------------- 内层：原来那道渐变光 ----------------
+        float fade = Math.max(0.0f, Math.min(1.0f, state.fade));
+        float[] innerWidth = new float[count];
+        int[] innerColors = new int[count];
+        float hueShift = HUE_CYCLE_SECONDS > 0.0f
+                ? (Util.getMillis() / 1000.0f % HUE_CYCLE_SECONDS) / HUE_CYCLE_SECONDS * 360.0f
+                : 0.0f;
         for (int i = 0; i < count; i++) {
             float t = (float) i / (count - 1);
-            halfWidth[i] = TAIL_HALF_WIDTH + (HEAD_HALF_WIDTH - TAIL_HALF_WIDTH) * t * t;
+            innerWidth[i] = TAIL_HALF_WIDTH + (HEAD_HALF_WIDTH - TAIL_HALF_WIDTH) * t * t;
             // 尾部别直接归零，否则短轨迹时几乎什么都看不到
-            int alpha = (int) (MAX_ALPHA * (0.30f + 0.70f * t * t));
-            colors[i] = (alpha << 24) | 0xFFFFFF;
+            int alpha = (int) (MAX_ALPHA * (0.30f + 0.70f * t * t) * fade);
+            // 头部接近白热、尾部高饱和：看起来像一道带颜色的热光
+            float hue = HUE_BASE + HUE_SPREAD * (t - 0.5f) + hueShift;
+            float saturation = SATURATION_TAIL + (SATURATION_HEAD - SATURATION_TAIL) * t;
+            innerColors[i] = hsvToArgb(hue, saturation, 1.0f, alpha);
         }
+
+        // ---------------- 外层：更粗、淡绿、边扭边转 ----------------
+        float[] outerWidth = new float[count];
+        int[] outerColors = new int[count];
+        for (int i = 0; i < count; i++) {
+            float t = (float) i / (count - 1);
+            outerWidth[i] = OUTER_TAIL_HALF_WIDTH + (OUTER_HEAD_HALF_WIDTH - OUTER_TAIL_HALF_WIDTH) * t * t;
+            int alpha = (int) (OUTER_MAX_ALPHA * (0.25f + 0.75f * t * t) * fade);
+            int rgb = (rgb(OUTER_RED) << 16) | (rgb(OUTER_GREEN) << 8) | rgb(OUTER_BLUE);
+            outerColors[i] = (alpha << 24) | rgb;
+        }
+
+        // 外层截面沿轨迹逐渐拧转，再叠加一点随时间自转，看起来像一圈绕着光柱转的方框
+        float twist = OUTER_TWIST_TURNS * (float) (Math.PI * 2.0);
+        float spin = OUTER_SPIN_TURNS_PER_SECOND > 0.0f
+                ? (Util.getMillis() / 1000.0f) * OUTER_SPIN_TURNS_PER_SECOND * (float) (Math.PI * 2.0)
+                : 0.0f;
+        float[] onx = new float[count];
+        float[] ony = new float[count];
+        float[] onz = new float[count];
+        float[] obx = new float[count];
+        float[] oby = new float[count];
+        float[] obz = new float[count];
+        buildTwistedFrames(nx, ny, nz, bx, by, bz, count, twist, spin, onx, ony, onz, obx, oby, obz);
 
         if (debugCount < 3) {
             debugCount++;
             FieldMod.LOGGER.info(
-                    "[field] 轨迹棱柱 #{}: 采样点={} 细分后={} 头半宽={} 尾半宽={} 切向=({}, {}, {})",
-                    debugCount, raw.size(), count, halfWidth[count - 1], halfWidth[0],
-                    tx[count - 1], ty[count - 1], tz[count - 1]);
+                    "[field] 轨迹棱柱 #{}: 采样点={} 细分后={} 内层头半宽={} 外层头半宽={} 外层扭转={} 圈 外层自转={} 圈/秒",
+                    debugCount, raw.size(), count, innerWidth[count - 1], outerWidth[count - 1],
+                    OUTER_TWIST_TURNS, OUTER_SPIN_TURNS_PER_SECOND);
         }
 
         collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, buffer) -> {
-            for (int i = 0; i < count - 1; i++) {
-                float w0 = halfWidth[i];
-                float w1 = halfWidth[i + 1];
-                int c0 = colors[i];
-                int c1 = colors[i + 1];
-
-                // 截面的四个角：+N+B, -N+B, -N-B, +N-B（按这个顺序绕一圈）
-                for (int k = 0; k < 4; k++) {
-                    int k2 = (k + 1) & 3;
-                    float sx0 = CORNER_SIGN_X[k];
-                    float sz0 = CORNER_SIGN_Z[k];
-                    float sx1 = CORNER_SIGN_X[k2];
-                    float sz1 = CORNER_SIGN_Z[k2];
-
-                    // 起点（i）的两个角
-                    float a0x = px[i] + (sx0 * nx[i] + sz0 * bx[i]) * w0;
-                    float a0y = py[i] + (sx0 * ny[i] + sz0 * by[i]) * w0;
-                    float a0z = pz[i] + (sx0 * nz[i] + sz0 * bz[i]) * w0;
-                    float a1x = px[i] + (sx1 * nx[i] + sz1 * bx[i]) * w0;
-                    float a1y = py[i] + (sx1 * ny[i] + sz1 * by[i]) * w0;
-                    float a1z = pz[i] + (sx1 * nz[i] + sz1 * bz[i]) * w0;
-
-                    // 终点（i+1）的两个角
-                    float b0x = px[i + 1] + (sx0 * nx[i + 1] + sz0 * bx[i + 1]) * w1;
-                    float b0y = py[i + 1] + (sx0 * ny[i + 1] + sz0 * by[i + 1]) * w1;
-                    float b0z = pz[i + 1] + (sx0 * nz[i + 1] + sz0 * bz[i + 1]) * w1;
-                    float b1x = px[i + 1] + (sx1 * nx[i + 1] + sz1 * bx[i + 1]) * w1;
-                    float b1y = py[i + 1] + (sx1 * ny[i + 1] + sz1 * by[i + 1]) * w1;
-                    float b1z = pz[i + 1] + (sx1 * nz[i + 1] + sz1 * bz[i + 1]) * w1;
-
-                    // 侧面：沿 k → k+1 绕行，法向朝外
-                    vertex(buffer, pose, a0x, a0y, a0z, c0);
-                    vertex(buffer, pose, a1x, a1y, a1z, c0);
-                    vertex(buffer, pose, b1x, b1y, b1z, c1);
-                    vertex(buffer, pose, b0x, b0y, b0z, c1);
-
-                    if (DOUBLE_SIDED) {
-                        vertex(buffer, pose, b0x, b0y, b0z, c1);
-                        vertex(buffer, pose, b1x, b1y, b1z, c1);
-                        vertex(buffer, pose, a1x, a1y, a1z, c0);
-                        vertex(buffer, pose, a0x, a0y, a0z, c0);
-                    }
-                }
-            }
+            emitTube(buffer, pose, px, py, pz, nx, ny, nz, bx, by, bz, count, innerWidth, innerColors);
+            emitTube(buffer, pose, px, py, pz, onx, ony, onz, obx, oby, obz, count, outerWidth, outerColors);
 
             if (!lambdaLogged) {
                 lambdaLogged = true;
-                FieldMod.LOGGER.info("[field] 轨迹棱柱: lambda 已执行，侧面={} 个", (count - 1) * 4);
+                FieldMod.LOGGER.info("[field] 轨迹棱柱: lambda 已执行，侧面={} 个（内层+外层）", (count - 1) * 8);
             }
         });
+    }
+
+    /**
+     * 把一段方形棱柱的所有侧面写进缓冲。
+     *
+     * @param nx/ny/nz 截面「法向」轴
+     * @param bx/by/bz 截面「副法向」轴（与法向一起张成截面平面）
+     */
+    private static void emitTube(VertexConsumer buffer, PoseStack.Pose pose,
+                                 float[] px, float[] py, float[] pz,
+                                 float[] nx, float[] ny, float[] nz,
+                                 float[] bx, float[] by, float[] bz,
+                                 int count, float[] halfWidth, int[] colors) {
+        for (int i = 0; i < count - 1; i++) {
+            float w0 = halfWidth[i];
+            float w1 = halfWidth[i + 1];
+            int c0 = colors[i];
+            int c1 = colors[i + 1];
+
+            // 截面的四个角：+N+B, -N+B, -N-B, +N-B（按这个顺序绕一圈）
+            for (int k = 0; k < 4; k++) {
+                int k2 = (k + 1) & 3;
+                float sx0 = CORNER_SIGN_X[k];
+                float sz0 = CORNER_SIGN_Z[k];
+                float sx1 = CORNER_SIGN_X[k2];
+                float sz1 = CORNER_SIGN_Z[k2];
+
+                // 起点（i）的两个角
+                float a0x = px[i] + (sx0 * nx[i] + sz0 * bx[i]) * w0;
+                float a0y = py[i] + (sx0 * ny[i] + sz0 * by[i]) * w0;
+                float a0z = pz[i] + (sx0 * nz[i] + sz0 * bz[i]) * w0;
+                float a1x = px[i] + (sx1 * nx[i] + sz1 * bx[i]) * w0;
+                float a1y = py[i] + (sx1 * ny[i] + sz1 * by[i]) * w0;
+                float a1z = pz[i] + (sx1 * nz[i] + sz1 * bz[i]) * w0;
+
+                // 终点（i+1）的两个角
+                float b0x = px[i + 1] + (sx0 * nx[i + 1] + sz0 * bx[i + 1]) * w1;
+                float b0y = py[i + 1] + (sx0 * ny[i + 1] + sz0 * by[i + 1]) * w1;
+                float b0z = pz[i + 1] + (sx0 * nz[i + 1] + sz0 * bz[i + 1]) * w1;
+                float b1x = px[i + 1] + (sx1 * nx[i + 1] + sz1 * bx[i + 1]) * w1;
+                float b1y = py[i + 1] + (sx1 * ny[i + 1] + sz1 * by[i + 1]) * w1;
+                float b1z = pz[i + 1] + (sx1 * nz[i + 1] + sz1 * bz[i + 1]) * w1;
+
+                // 侧面：沿 k → k+1 绕行，法向朝外
+                vertex(buffer, pose, a0x, a0y, a0z, c0);
+                vertex(buffer, pose, a1x, a1y, a1z, c0);
+                vertex(buffer, pose, b1x, b1y, b1z, c1);
+                vertex(buffer, pose, b0x, b0y, b0z, c1);
+
+                if (DOUBLE_SIDED) {
+                    vertex(buffer, pose, b0x, b0y, b0z, c1);
+                    vertex(buffer, pose, b1x, b1y, b1z, c1);
+                    vertex(buffer, pose, a1x, a1y, a1z, c0);
+                    vertex(buffer, pose, a0x, a0y, a0z, c0);
+                }
+            }
+        }
+    }
+
+    /** 把基础坐标系绕切向旋转 {@code twistTotal * t + spin}，得到外层的截面坐标系。 */
+    private static void buildTwistedFrames(float[] nx, float[] ny, float[] nz,
+                                           float[] bx, float[] by, float[] bz,
+                                           int count, float twistTotal, float spin,
+                                           float[] onx, float[] ony, float[] onz,
+                                           float[] obx, float[] oby, float[] obz) {
+        for (int i = 0; i < count; i++) {
+            float t = count == 1 ? 0.0f : (float) i / (count - 1);
+            float angle = twistTotal * t + spin;
+            float c = (float) Math.cos(angle);
+            float s = (float) Math.sin(angle);
+            onx[i] = nx[i] * c + bx[i] * s;
+            ony[i] = ny[i] * c + by[i] * s;
+            onz[i] = nz[i] * c + bz[i] * s;
+            obx[i] = -nx[i] * s + bx[i] * c;
+            oby[i] = -ny[i] * s + by[i] * c;
+            obz[i] = -nz[i] * s + bz[i] * c;
+        }
+    }
+
+    private static int rgb(float channel) {
+        return Math.max(0, Math.min(255, (int) (channel * 255.0f)));
     }
 
     /** 截面四个角的符号：(x, z) 对应 N 与 B 的系数。 */
@@ -315,5 +414,62 @@ public final class IronBallTrailRenderer {
     private static void vertex(VertexConsumer buffer, PoseStack.Pose pose,
                                float x, float y, float z, int argb) {
         buffer.addVertex(pose, x, y, z).setColor(argb);
+    }
+
+    /**
+     * HSV → ARGB。色相可以超出 0..360，内部取模；饱和度和明度会被夹到 0..1。
+     *
+     * <p>自己实现而不是用 {@code java.awt.Color}，免得给客户端代码引入 AWT 依赖。</p>
+     */
+    private static int hsvToArgb(float hueDegrees, float saturation, float value, int alpha) {
+        float hue = (hueDegrees % 360.0f + 360.0f) % 360.0f / 60.0f;
+        float s = Math.max(0.0f, Math.min(1.0f, saturation));
+        float v = Math.max(0.0f, Math.min(1.0f, value));
+
+        int sector = (int) hue;
+        float f = hue - sector;
+        float p = v * (1.0f - s);
+        float q = v * (1.0f - s * f);
+        float t = v * (1.0f - s * (1.0f - f));
+
+        float r;
+        float g;
+        float b;
+        switch (sector) {
+            case 0 -> {
+                r = v;
+                g = t;
+                b = p;
+            }
+            case 1 -> {
+                r = q;
+                g = v;
+                b = p;
+            }
+            case 2 -> {
+                r = p;
+                g = v;
+                b = t;
+            }
+            case 3 -> {
+                r = p;
+                g = q;
+                b = v;
+            }
+            case 4 -> {
+                r = t;
+                g = p;
+                b = v;
+            }
+            default -> {
+                r = v;
+                g = p;
+                b = q;
+            }
+        }
+        return ((alpha & 0xFF) << 24)
+                | ((int) (r * 255.0f) << 16)
+                | ((int) (g * 255.0f) << 8)
+                | (int) (b * 255.0f);
     }
 }

@@ -56,6 +56,13 @@ public class IronBall extends ThrowableItemProjectile {
     private static final EntityDataAccessor<Boolean> DATA_PLACED =
             SynchedEntityData.defineId(IronBall.class, EntityDataSerializers.BOOLEAN);
 
+    /** 命中之后的淡出剩余 tick 数。0 表示正常飞行；&gt;0 表示正在消失。 */
+    private static final EntityDataAccessor<Integer> DATA_FADE_REMAINING =
+            SynchedEntityData.defineId(IronBall.class, EntityDataSerializers.INT);
+
+    /** 消失过程持续多少 tick（20 = 1 秒）。 */
+    public static final int FADE_TICKS = 20;
+
     public IronBall(EntityType<? extends IronBall> type, Level level) {
         super(type, level);
     }
@@ -77,6 +84,34 @@ public class IronBall extends ThrowableItemProjectile {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_PLACED, false);
+        builder.define(DATA_FADE_REMAINING, 0);
+    }
+
+    /** 是否处于命中后的淡出阶段：模型不再绘制，但轨迹还会继续渲染一小段时间。 */
+    public boolean isFading() {
+        return entityData.get(DATA_FADE_REMAINING) > 0;
+    }
+
+    /** 剩余淡出比例：正常状态为 1，淡出过程中从 1 递减到 0。 */
+    public float fadeProgress() {
+        int remaining = entityData.get(DATA_FADE_REMAINING);
+        return remaining <= 0 ? 1.0f : remaining / (float) FADE_TICKS;
+    }
+
+    /**
+     * 开始淡出，而不是立刻 {@code discard()}。
+     *
+     * <p>轨迹的渲染挂在实体渲染器上，实体一没就什么都画不出来了。所以命中后先把
+     * 实体保留 {@link #FADE_TICKS} tick：这段时间里它不参与物理、不可交互，
+     * 渲染器只画轨迹并逐渐变透明，结束后再真正移除。</p>
+     */
+    private void startFade() {
+        if (isFading()) {
+            return;
+        }
+        entityData.set(DATA_FADE_REMAINING, FADE_TICKS);
+        setNoGravity(true);
+        setDeltaMovement(Vec3.ZERO);
     }
 
     public boolean isPlaced() {
@@ -96,6 +131,10 @@ public class IronBall extends ThrowableItemProjectile {
 
     @Override
     public void tick() {
+        if (isFading()) {
+            fadingTick();
+            return;
+        }
         if (isPlaced()) {
             placedTick();
             return;
@@ -107,6 +146,24 @@ public class IronBall extends ThrowableItemProjectile {
         if (level().isClientSide() && tickCount > 1) {
             level().addParticle(new DustParticleOptions(TRAIL_COLOR, 0.6f),
                     getX(), getY(), getZ(), 0.0, 0.0, 0.0);
+        }
+    }
+
+    /**
+     * 淡出阶段：不参与物理、不再触发碰撞，只推进倒计时。
+     *
+     * <p>倒计时只在服务端推进，客户端靠同步值渲染——两端各自倒计时会提前把实体删掉，
+     * 光柱尾巴就会闪一下。</p>
+     */
+    private void fadingTick() {
+        if (level().isClientSide()) {
+            return;
+        }
+        int remaining = entityData.get(DATA_FADE_REMAINING);
+        if (remaining <= 1) {
+            discard();
+        } else {
+            entityData.set(DATA_FADE_REMAINING, remaining - 1);
         }
     }
 
@@ -341,7 +398,8 @@ public class IronBall extends ThrowableItemProjectile {
             return;
         }
         burst();
-        discard();
+        // 不立刻移除：留一小段时间让轨迹光柱逐渐淡出（见 startFade）
+        startFade();
     }
 
     /**
