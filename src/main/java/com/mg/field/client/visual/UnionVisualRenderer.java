@@ -81,6 +81,21 @@ public final class UnionVisualRenderer
         return VIEW_DISTANCE;
     }
 
+    /**
+     * 强制走“全局渲染”路径。
+     *
+     * <p>26.3 的方块实体只从**可见 section** 里提取（LevelExtractor.extractVisibleBlockEntities），
+     * section 一离开视锥，renderer 就不会被调用——但 9×9×9 的线框从中心延伸 4.5 格，
+     * 完全可能在方块所在 section 被剔除时仍然出现在屏幕里，于是表现为“转视角线框消失”。</p>
+     *
+     * <p>返回 true 会让 {@code ClientLevel.onBlockEntityAdded} 把它加入
+     * {@code globallyRenderedBlockEntities}，之后即使 section 不可见也会提取和提交。</p>
+     */
+    @Override
+    public boolean shouldRenderOffScreen() {
+        return true;
+    }
+
     /** 一根棱柱：6 个面 × 4 顶点，绕序与 Ponder 的 bufferCuboid 一致。 */
     private static void emitPrism(VertexConsumer buffer, PoseStack.Pose pose, Box box, int argb) {
         double x0 = box.minX();
