@@ -39,16 +39,15 @@ import net.minecraftforge.fml.common.Mod;
 public final class BoxUnionVisuals {
 
     /**
-     * 填充面沿法线外扩的距离。
+     * 填充面沿法线外扩的距离，避免和方块表面共面。
      *
-     * <p>gizmo 的四边形不写深度、按深度排序，填充面和棱柱共面时会把线洗淡。
-     * 所以面只外扩 1/256，棱柱保持 1/128：棱始终比面更靠外，排序时压在上面，
-     * 同时不改变棱的粗细。</p>
+     * <p>棱柱用更大的外扩量，确保它排在填充面外侧——gizmo 的四边形不写深度、
+     * 按深度排序，两者共面时填充面会盖在棱上把线洗淡。</p>
      */
-    public static final double FACE_OUTWARD_OFFSET = 1.0 / 256.0;
+    public static final double FACE_OUTWARD_OFFSET = 1.0 / 128.0;
 
-    /** 棱柱的外扩距离；必须明显大于 {@link #FACE_OUTWARD_OFFSET}。 */
-    public static final double EDGE_OUTWARD_OFFSET = 1.0 / 128.0;
+    /** 棱柱的外扩距离，必须比 {@link #FACE_OUTWARD_OFFSET} 大。 */
+    public static final double EDGE_OUTWARD_OFFSET = 2.0 / 128.0;
 
     /** 最后多少 tick 淡出。 */
     private static final int FADE_TICKS = 8;
