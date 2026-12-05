@@ -2,18 +2,26 @@ package com.mg.field.command;
 
 import com.mg.field.FieldMod;
 import com.mg.field.client.visual.BoxUnionVisuals;
+import com.mg.field.client.visual.ClientUnionVisuals;
 import com.mg.field.client.visual.UnionStyle;
+import com.mg.field.compat.McBoxes;
 import com.mg.field.core.geom.Box;
 import com.mg.field.core.geom.BoxUnion;
+import com.mg.field.core.geom.UnionSurface;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.Direction;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.Gizmos;
+import net.minecraft.gizmos.SimpleGizmoCollector;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -34,6 +42,9 @@ public final class FieldVisualCommands {
     private static final Object DEMO_SLOT = new Object();
     private static final int DEMO_TICKS = 200;
 
+    /** /fieldvis block：用 gizmo 路径把同一个方块并集画成红色，作为对照。 */
+    private static boolean blockOverlay;
+
     private FieldVisualCommands() {
     }
 
@@ -49,6 +60,12 @@ public final class FieldVisualCommands {
                         }))
                         .then(Commands.literal("fill").executes(ctx -> runDemo(ctx, null, true))))
                 .then(Commands.literal("chase").executes(FieldVisualCommands::runChase))
+                .then(Commands.literal("block").executes(ctx -> {
+                    blockOverlay = !blockOverlay;
+                    ctx.getSource().sendSuccess(() -> Component.literal(
+                            "[field] 并集 gizmo 对照：" + (blockOverlay ? "开（红色）" : "关")), false);
+                    return 1;
+                }))
                 .then(Commands.literal("clear").executes(ctx -> {
                     BoxUnionVisuals.clear();
                     ctx.getSource().sendSuccess(() -> Component.literal("[field] 已清除并集可视化"), false);
@@ -96,6 +113,31 @@ public final class FieldVisualCommands {
         FieldMod.LOGGER.info("[field] BoxUnion chase：{} 个盒，向 +X 移动 3 格", start.size());
         ctx.getSource().sendSuccess(() -> Component.literal("[field] 并集跟随：向 +X 移动 3 格"), false);
         return 1;
+    }
+
+    /** 对照用：用 gizmo（不经过 BE 提取）把方块并集的棱画成红色。 */
+    @SubscribeEvent
+    public static void onRenderTickPost(TickEvent.RenderTickEvent.Post event) {
+        if (!blockOverlay) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        Level level = minecraft.level;
+        if (level == null) {
+            return;
+        }
+        UnionSurface surface = ClientUnionVisuals.surface(level);
+        if (surface.edges().isEmpty()) {
+            return;
+        }
+        SimpleGizmoCollector collector = new SimpleGizmoCollector();
+        try (var ignored = Gizmos.withCollector(collector)) {
+            for (UnionSurface.Edge edge : surface.edges()) {
+                Box prism = edge.prism(1.0 / 32.0).expand(1.0 / 128.0);
+                Gizmos.cuboid(McBoxes.aabb(prism), GizmoStyle.fill(0xFFFF5555));
+            }
+        }
+        minecraft.levelRenderer.addMainThreadGizmos(collector.drainGizmos());
     }
 
     /** 在玩家脚下摆一个带重叠、贴面、悬空的结构，方便看表面提取效果。 */
