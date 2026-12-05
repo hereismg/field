@@ -75,15 +75,15 @@ public final class UnionVisualRenderer
                     surface.edges().size(), ClientUnionVisuals.regionCount(level));
         }
 
-        // BER 的 pose 已经相机相对并位于方块处，归零到世界原点后直接写世界坐标
-        poseStack.pushPose();
-        poseStack.translate(-state.blockPos.getX(), -state.blockPos.getY(), -state.blockPos.getZ());
-        collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
+        // 直接用相机坐标把世界坐标平移到相机空间，和 GizmoFeatureRenderer 的做法一致；
+        // 不依赖 BER 传来的 poseStack（它只包含 blockPos - camera，语义容易搞混）。
+        Vec3 cameraPos = camera.pos;
+        PoseStack geometryPose = new PoseStack();
+        collector.submitCustomGeometry(geometryPose, renderType, (pose, buffer) -> {
             for (UnionSurface.Edge edge : surface.edges()) {
-                emitPrism(buffer, pose, edge.prism(thickness), color);
+                emitPrism(buffer, pose, edge.prism(thickness), color, cameraPos);
             }
         });
-        poseStack.popPose();
     }
 
     @Override
@@ -118,13 +118,13 @@ public final class UnionVisualRenderer
     }
 
     /** 一根棱柱：6 个面 × 4 顶点，绕序与 Ponder 的 bufferCuboid 一致。 */
-    private static void emitPrism(VertexConsumer buffer, PoseStack.Pose pose, Box box, int argb) {
-        double x0 = box.minX();
-        double y0 = box.minY();
-        double z0 = box.minZ();
-        double x1 = box.maxX();
-        double y1 = box.maxY();
-        double z1 = box.maxZ();
+    private static void emitPrism(VertexConsumer buffer, PoseStack.Pose pose, Box box, int argb, Vec3 cameraPos) {
+        double x0 = box.minX() - cameraPos.x;
+        double y0 = box.minY() - cameraPos.y;
+        double z0 = box.minZ() - cameraPos.z;
+        double x1 = box.maxX() - cameraPos.x;
+        double y1 = box.maxY() - cameraPos.y;
+        double z1 = box.maxZ() - cameraPos.z;
 
         // down
         quad(buffer, pose, argb, 0, -1, 0,
