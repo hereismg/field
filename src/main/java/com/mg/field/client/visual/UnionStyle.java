@@ -17,8 +17,12 @@ import net.minecraft.core.Direction;
 public record UnionStyle(int color, double edgeThickness, float faceAlphaScale,
                          boolean alwaysOnTop, Direction highlight, boolean directionalShading) {
 
+    /**
+     * 默认只看线框：gizmo 的四边形走的是半透明、不写深度的管线，填充面会按深度
+     * 排在棱前面把线洗淡，所以默认关掉填充，需要时再 {@link #withFaceAlphaScale(float)}。
+     */
     public static final UnionStyle DEFAULT = new UnionStyle(
-            0xFF66CCFF, 1.0 / 32.0, 0.28f, false, null, true);
+            0xFF66CCFF, 1.0 / 32.0, 0.0f, false, null, true);
 
     public UnionStyle {
         if ((color >>> 24) == 0) {

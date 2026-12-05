@@ -38,8 +38,16 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = FieldMod.MODID, value = Dist.CLIENT)
 public final class BoxUnionVisuals {
 
-    /** 整体外扩，避免面和棱柱与方块表面共面时 z-fighting（Ponder 同款做法）。 */
-    public static final double OUTWARD_OFFSET = 1.0 / 128.0;
+    /**
+     * 填充面沿法线外扩的距离，避免和方块表面共面。
+     *
+     * <p>棱柱用更大的外扩量，确保它排在填充面外侧——gizmo 的四边形不写深度、
+     * 按深度排序，两者共面时填充面会盖在棱上把线洗淡。</p>
+     */
+    public static final double FACE_OUTWARD_OFFSET = 1.0 / 128.0;
+
+    /** 棱柱的外扩距离，必须比 {@link #FACE_OUTWARD_OFFSET} 大。 */
+    public static final double EDGE_OUTWARD_OFFSET = 2.0 / 128.0;
 
     /** 最后多少 tick 淡出。 */
     private static final int FADE_TICKS = 8;
@@ -213,22 +221,23 @@ public final class BoxUnionVisuals {
                         : Math.max(0.0f, remaining / (float) FADE_TICKS);
                 UnionStyle style = visual.style;
                 int strokeArgb = withAlpha(style.color(), fade);
-                float highlightScale = Math.min(1.0f, style.faceAlphaScale() * 2.4f);
-
-                for (UnionSurface.Face face : visual.surface.faces()) {
-                    Direction direction = faceDirection(face);
-                    boolean highlighted = style.highlight() == direction;
-                    float shade = style.directionalShading() ? faceShade(direction) : 1.0f;
-                    float alphaScale = highlighted ? highlightScale : style.faceAlphaScale();
-                    int faceArgb = withAlpha(shade(style.color(), shade), fade * alphaScale);
-                    var properties = Gizmos.rect(faceCorner(face, true), faceCorner(face, false), direction,
-                            GizmoStyle.fill(faceArgb));
-                    if (style.alwaysOnTop()) {
-                        properties.setAlwaysOnTop();
+                if (style.faceAlphaScale() > 0) {
+                    float highlightScale = Math.min(1.0f, style.faceAlphaScale() * 2.4f);
+                    for (UnionSurface.Face face : visual.surface.faces()) {
+                        Direction direction = faceDirection(face);
+                        boolean highlighted = style.highlight() == direction;
+                        float shade = style.directionalShading() ? faceShade(direction) : 1.0f;
+                        float alphaScale = highlighted ? highlightScale : style.faceAlphaScale();
+                        int faceArgb = withAlpha(shade(style.color(), shade), fade * alphaScale);
+                        var properties = Gizmos.rect(faceCorner(face, true), faceCorner(face, false), direction,
+                                GizmoStyle.fill(faceArgb));
+                        if (style.alwaysOnTop()) {
+                            properties.setAlwaysOnTop();
+                        }
                     }
                 }
                 for (UnionSurface.Edge edge : visual.surface.edges()) {
-                    Box prism = edge.prism(style.edgeThickness()).expand(OUTWARD_OFFSET);
+                    Box prism = edge.prism(style.edgeThickness()).expand(EDGE_OUTWARD_OFFSET);
                     var properties = Gizmos.cuboid(McBoxes.aabb(prism), GizmoStyle.fill(strokeArgb));
                     if (style.alwaysOnTop()) {
                         properties.setAlwaysOnTop();
@@ -256,7 +265,7 @@ public final class BoxUnionVisuals {
 
     /** 面的两个对角点（沿法线外扩一点，避免和方块表面 z-fighting）。 */
     private static Vec3 faceCorner(UnionSurface.Face face, boolean min) {
-        double plane = face.plane() + (face.positive() ? OUTWARD_OFFSET : -OUTWARD_OFFSET);
+        double plane = face.plane() + (face.positive() ? FACE_OUTWARD_OFFSET : -FACE_OUTWARD_OFFSET);
         double u = min ? face.u0() : face.u1();
         double v = min ? face.v0() : face.v1();
         return switch (face.normal()) {
