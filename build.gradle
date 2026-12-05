@@ -54,6 +54,18 @@ repositories {
 dependencies {
     implementation minecraft.dependency('net.minecraftforge:forge:26.3-66.1.9')
     annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
+
+    // 抽象层测试：core.geom 不依赖 Minecraft，因此测试只需要 JUnit。
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed', 'skipped'
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
