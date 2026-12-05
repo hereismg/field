@@ -2,12 +2,15 @@ package com.mg.field.command;
 
 import com.mg.field.FieldMod;
 import com.mg.field.client.visual.BoxUnionVisuals;
+import com.mg.field.client.visual.UnionStyle;
 import com.mg.field.core.geom.Box;
 import com.mg.field.core.geom.BoxUnion;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
@@ -15,16 +18,19 @@ import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * 纯客户端的调试命令：{@code /fieldvis demo} 在脚下摆一个示例并集并显示 10 秒。
+ * 纯客户端的调试命令：
  *
- * <p>用 {@code fieldvis} 而不是 {@code field union}，避免和服务端的 {@code /field}
- * 命令树相互覆盖。</p>
+ * <ul>
+ *   <li>{@code /fieldvis demo} —— 脚下生成示例并集，显示 10 秒；</li>
+ *   <li>{@code /fieldvis demo face} —— 同上，并高亮玩家朝向的那一面；</li>
+ *   <li>{@code /fieldvis chase} —— 从原位平滑移动到 +3 格处；</li>
+ *   <li>{@code /fieldvis clear} —— 清除。</li>
+ * </ul>
  */
 @Mod.EventBusSubscriber(modid = FieldMod.MODID, value = Dist.CLIENT)
 public final class FieldVisualCommands {
 
     private static final Object DEMO_SLOT = new Object();
-    private static final int DEMO_COLOR = 0xFF66CCFF;
     private static final int DEMO_TICKS = 200;
 
     private FieldVisualCommands() {
@@ -34,19 +40,13 @@ public final class FieldVisualCommands {
     public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
         dispatcher.register(Commands.literal("fieldvis")
-                .then(Commands.literal("demo").executes(ctx -> {
-                    Minecraft minecraft = Minecraft.getInstance();
-                    if (minecraft.player == null) {
-                        return 0;
-                    }
-                    BoxUnion union = demoUnion(minecraft);
-                    BoxUnionVisuals.show(DEMO_SLOT, union, DEMO_COLOR, DEMO_TICKS);
-                    FieldMod.LOGGER.info("[field] BoxUnion demo：{} 个盒，{} 秒",
-                            union.size(), DEMO_TICKS / 20);
-                    ctx.getSource().sendSuccess(() -> Component.literal(
-                            "[field] 并集可视化：3 个盒，显示 " + (DEMO_TICKS / 20) + " 秒"), false);
-                    return 1;
-                }))
+                .then(Commands.literal("demo")
+                        .executes(ctx -> runDemo(ctx, null))
+                        .then(Commands.literal("face").executes(ctx -> {
+                            Minecraft minecraft = Minecraft.getInstance();
+                            return runDemo(ctx, minecraft.player == null ? null : minecraft.player.getDirection());
+                        })))
+                .then(Commands.literal("chase").executes(FieldVisualCommands::runChase))
                 .then(Commands.literal("clear").executes(ctx -> {
                     BoxUnionVisuals.clear();
                     ctx.getSource().sendSuccess(() -> Component.literal("[field] 已清除并集可视化"), false);
@@ -54,7 +54,45 @@ public final class FieldVisualCommands {
                 })));
     }
 
-    /** 在玩家脚下摆一个带重叠、贴面、悬空的结构，方便看棱柱观感。 */
+    private static int runDemo(CommandContext<CommandSourceStack> ctx, Direction highlight) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) {
+            return 0;
+        }
+        BoxUnion union = demoUnion(minecraft);
+        UnionStyle style = highlight == null
+                ? UnionStyle.DEFAULT
+                : UnionStyle.DEFAULT.withHighlight(highlight);
+        BoxUnionVisuals.show(DEMO_SLOT, union, style, DEMO_TICKS);
+
+        FieldMod.LOGGER.info("[field] BoxUnion demo：{} 个盒，{} 秒，highlight={}",
+                union.size(), DEMO_TICKS / 20, highlight);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "[field] 并集可视化：3 个盒，显示 " + (DEMO_TICKS / 20) + " 秒"
+                        + (highlight == null ? "" : "，高亮 " + highlight)), false);
+        return 1;
+    }
+
+    private static int runChase(CommandContext<CommandSourceStack> ctx) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) {
+            return 0;
+        }
+        BoxUnion start = demoUnion(minecraft);
+        BoxUnion target = new BoxUnion();
+        for (Box box : start.rawBoxes()) {
+            target.add(box.move(3, 0, 0));
+        }
+
+        BoxUnionVisuals.show(DEMO_SLOT, start, UnionStyle.DEFAULT, DEMO_TICKS);
+        BoxUnionVisuals.chase(DEMO_SLOT, target, UnionStyle.DEFAULT, DEMO_TICKS);
+
+        FieldMod.LOGGER.info("[field] BoxUnion chase：{} 个盒，向 +X 移动 3 格", start.size());
+        ctx.getSource().sendSuccess(() -> Component.literal("[field] 并集跟随：向 +X 移动 3 格"), false);
+        return 1;
+    }
+
+    /** 在玩家脚下摆一个带重叠、贴面、悬空的结构，方便看表面提取效果。 */
     private static BoxUnion demoUnion(Minecraft minecraft) {
         double x = Math.floor(minecraft.player.getX());
         double y = Math.floor(minecraft.player.getY());

@@ -86,6 +86,16 @@ class BoxTest {
     }
 
     @Test
+    void lerpInterpolatesCornersAndClamps() {
+        Box from = Box.of(0, 0, 0, 2, 2, 2);
+        Box to = Box.of(4, 4, 4, 6, 6, 6);
+
+        assertEquals(Box.of(2, 2, 2, 4, 4, 4), Box.lerp(from, to, 0.5));
+        assertEquals(from, Box.lerp(from, to, -1));
+        assertEquals(to, Box.lerp(from, to, 2));
+    }
+
+    @Test
     void subtractOfInnerBoxGivesSixDisjointPieces() {
         Box outer = Box.of(0, 0, 0, 4, 4, 4);
         Box inner = Box.of(1, 1, 1, 3, 3, 3);

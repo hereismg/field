@@ -1,6 +1,8 @@
 package com.mg.field.client.visual;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -30,50 +32,141 @@ import net.minecraftforge.fml.common.Mod;
  * <p>棱用 {@link UnionSurface.Edge#prism(double)} 变成细长方体，再交给
  * {@link Gizmos#cuboid} —— 和 Ponder 的 {@code bufferCuboidLine} 一样，是真正的
  * 6 面几何，不是 GL 线段。</p>
+ *
+ * <p>注意：gizmo 的 temporary 列表每帧都会被清空，所以这里每一帧都重新提交。</p>
  */
 @Mod.EventBusSubscriber(modid = FieldMod.MODID, value = Dist.CLIENT)
 public final class BoxUnionVisuals {
 
-    /** 棱的厚度（世界单位），与 Ponder 的默认 lineWidth 1/32 一致。 */
-    public static final double EDGE_THICKNESS = 1.0 / 32.0;
-
-    /** 整体外扩，避免棱柱和方块表面共面时 z-fighting（Ponder 同款做法）。 */
+    /** 整体外扩，避免面和棱柱与方块表面共面时 z-fighting（Ponder 同款做法）。 */
     public static final double OUTWARD_OFFSET = 1.0 / 128.0;
-
-    /** 填充面相对描边色的 alpha 比例；Ponder 的面比线更淡。 */
-    private static final float FACE_ALPHA_SCALE = 0.28f;
 
     /** 最后多少 tick 淡出。 */
     private static final int FADE_TICKS = 8;
 
-    private record Visual(UnionSurface surface, int color, long endTick) {
+    /** 跟随动画每 tick 向目标靠拢的比例。 */
+    private static final double CHASE_STEP = 0.35;
+
+    /** 认为“已经到达”的阈值。 */
+    private static final double CHASE_EPSILON = 1e-4;
+
+    private static final class Visual {
+        private List<Box> current;
+        private List<Box> target;
+        private UnionSurface surface;
+        private UnionStyle style;
+        private long endTick;
+        private boolean chasing;
+
+        Visual(List<Box> boxes, UnionStyle style, long endTick) {
+            this.target = List.copyOf(boxes);
+            this.current = this.target;
+            this.surface = UnionSurface.of(rebuild(this.current));
+            this.style = style;
+            this.endTick = endTick;
+        }
+
+        void retarget(List<Box> boxes, UnionStyle style, long endTick) {
+            this.target = List.copyOf(boxes);
+            this.style = style;
+            this.endTick = Math.max(this.endTick, endTick);
+            if (this.current.size() != this.target.size()) {
+                // 结构变了，插值没有意义，直接切换
+                snap();
+            } else {
+                this.chasing = true;
+            }
+        }
+
+        void advance() {
+            if (!chasing) {
+                return;
+            }
+            List<Box> next = new ArrayList<>(current.size());
+            boolean arrived = true;
+            for (int i = 0; i < current.size(); i++) {
+                Box from = current.get(i);
+                Box to = target.get(i);
+                Box lerped = Box.lerp(from, to, CHASE_STEP);
+                if (isClose(lerped, to)) {
+                    next.add(to);
+                } else {
+                    next.add(lerped);
+                    arrived = false;
+                }
+            }
+            current = next;
+            surface = UnionSurface.of(rebuild(current));
+            if (arrived) {
+                snap();
+            }
+        }
+
+        void snap() {
+            current = target;
+            surface = UnionSurface.of(rebuild(current));
+            chasing = false;
+        }
     }
 
     private static final Map<Object, Visual> VISUALS = new HashMap<>();
+    private static long lastAdvanceTick = Long.MIN_VALUE;
 
     private BoxUnionVisuals() {
+    }
+
+    /** 展示一个并集（默认样式）。 */
+    public static void show(Object slot, BoxUnion union, int durationTicks) {
+        show(slot, union, UnionStyle.DEFAULT, durationTicks);
     }
 
     /**
      * 展示一个并集。
      *
-     * <p>并集会在调用时被拍成 {@link UnionSurface}，之后再修改原对象不影响显示。</p>
-     *
-     * @param slot         槽位，同一槽位复用，重复 show 会覆盖
-     * @param union        要显示的并集
-     * @param argb         颜色；没写 alpha（如 {@code 0x66CCFF}）时按不透明处理
-     * @param durationTicks 持续多少个游戏 tick
+     * <p>并集会在调用时被拍成表面数据，之后再修改原对象不影响显示。</p>
      */
-    public static void show(Object slot, BoxUnion union, int argb, int durationTicks) {
+    public static void show(Object slot, BoxUnion union, UnionStyle style, int durationTicks) {
         Objects.requireNonNull(slot, "slot");
         Objects.requireNonNull(union, "union");
+        Objects.requireNonNull(style, "style");
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
             return;
         }
-        long now = minecraft.level.getGameTime();
-        int color = (argb >>> 24) == 0 ? (argb | 0xFF000000) : argb;
-        VISUALS.put(slot, new Visual(UnionSurface.of(union), color, now + Math.max(1, durationTicks)));
+        long endTick = minecraft.level.getGameTime() + Math.max(1, durationTicks);
+        VISUALS.put(slot, new Visual(union.rawBoxes(), style, endTick));
+    }
+
+    /** 兼容旧调用：直接给颜色。 */
+    public static void show(Object slot, BoxUnion union, int argb, int durationTicks) {
+        show(slot, union, UnionStyle.DEFAULT.withColor(argb), durationTicks);
+    }
+
+    /**
+     * 平滑移动到新的并集。
+     *
+     * <p>只有在“当前盒数量 == 目标盒数量”时才做插值；数量变化会立即切换。
+     * 盒按 {@link BoxUnion#rawBoxes()} 的顺序一一对应。</p>
+     */
+    public static void chase(Object slot, BoxUnion union, UnionStyle style, int durationTicks) {
+        Objects.requireNonNull(slot, "slot");
+        Objects.requireNonNull(union, "union");
+        Objects.requireNonNull(style, "style");
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null) {
+            return;
+        }
+        long endTick = minecraft.level.getGameTime() + Math.max(1, durationTicks);
+        Visual existing = VISUALS.get(slot);
+        if (existing == null) {
+            show(slot, union, style, durationTicks);
+            return;
+        }
+        existing.retarget(union.rawBoxes(), style, endTick);
+    }
+
+    public static void chase(Object slot, BoxUnion union, int durationTicks) {
+        chase(slot, union, UnionStyle.DEFAULT, durationTicks);
     }
 
     public static void remove(Object slot) {
@@ -96,7 +189,14 @@ public final class BoxUnionVisuals {
         }
 
         long now = minecraft.level.getGameTime();
-        VISUALS.entrySet().removeIf(entry -> entry.getValue().endTick() <= now);
+        if (now != lastAdvanceTick) {
+            lastAdvanceTick = now;
+            for (Visual visual : VISUALS.values()) {
+                visual.advance();
+            }
+        }
+
+        VISUALS.entrySet().removeIf(entry -> entry.getValue().endTick <= now);
         if (VISUALS.isEmpty()) {
             return;
         }
@@ -107,24 +207,50 @@ public final class BoxUnionVisuals {
         SimpleGizmoCollector collector = new SimpleGizmoCollector();
         try (var ignored = Gizmos.withCollector(collector)) {
             for (Visual visual : VISUALS.values()) {
-                long remaining = visual.endTick() - now;
+                long remaining = visual.endTick - now;
                 float fade = remaining >= FADE_TICKS
                         ? 1.0f
                         : Math.max(0.0f, remaining / (float) FADE_TICKS);
-                int strokeArgb = withAlpha(visual.color(), fade);
-                int fillArgb = withAlpha(visual.color(), fade * FACE_ALPHA_SCALE);
+                UnionStyle style = visual.style;
+                int strokeArgb = withAlpha(style.color(), fade);
+                int fillArgb = withAlpha(style.color(), fade * style.faceAlphaScale());
+                int highlightArgb = withAlpha(style.color(),
+                        fade * Math.min(1.0f, style.faceAlphaScale() * 2.4f));
 
-                for (UnionSurface.Face face : visual.surface().faces()) {
-                    Gizmos.rect(faceCorner(face, true), faceCorner(face, false),
-                            faceDirection(face), GizmoStyle.fill(fillArgb));
+                for (UnionSurface.Face face : visual.surface.faces()) {
+                    Direction direction = faceDirection(face);
+                    boolean highlighted = style.highlight() == direction;
+                    var properties = Gizmos.rect(faceCorner(face, true), faceCorner(face, false), direction,
+                            GizmoStyle.fill(highlighted ? highlightArgb : fillArgb));
+                    if (style.alwaysOnTop()) {
+                        properties.setAlwaysOnTop();
+                    }
                 }
-                for (UnionSurface.Edge edge : visual.surface().edges()) {
-                    Box prism = edge.prism(EDGE_THICKNESS).expand(OUTWARD_OFFSET);
-                    Gizmos.cuboid(McBoxes.aabb(prism), GizmoStyle.fill(strokeArgb));
+                for (UnionSurface.Edge edge : visual.surface.edges()) {
+                    Box prism = edge.prism(style.edgeThickness()).expand(OUTWARD_OFFSET);
+                    var properties = Gizmos.cuboid(McBoxes.aabb(prism), GizmoStyle.fill(strokeArgb));
+                    if (style.alwaysOnTop()) {
+                        properties.setAlwaysOnTop();
+                    }
                 }
             }
         }
         minecraft.levelRenderer.addMainThreadGizmos(collector.drainGizmos());
+    }
+
+    private static BoxUnion rebuild(List<Box> boxes) {
+        BoxUnion union = new BoxUnion();
+        union.addAll(boxes);
+        return union;
+    }
+
+    private static boolean isClose(Box a, Box b) {
+        return Math.abs(a.minX() - b.minX()) < CHASE_EPSILON
+                && Math.abs(a.minY() - b.minY()) < CHASE_EPSILON
+                && Math.abs(a.minZ() - b.minZ()) < CHASE_EPSILON
+                && Math.abs(a.maxX() - b.maxX()) < CHASE_EPSILON
+                && Math.abs(a.maxY() - b.maxY()) < CHASE_EPSILON
+                && Math.abs(a.maxZ() - b.maxZ()) < CHASE_EPSILON;
     }
 
     /** 面的两个对角点（沿法线外扩一点，避免和方块表面 z-fighting）。 */

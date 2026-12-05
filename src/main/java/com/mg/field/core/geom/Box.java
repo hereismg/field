@@ -1,5 +1,7 @@
 package com.mg.field.core.geom;
 
+import java.util.Objects;
+
 /**
  * 不可变的轴对齐盒，等价于 Minecraft {@code net.minecraft.world.phys.AABB} 的数据层。
  *
@@ -47,6 +49,25 @@ public record Box(double minX, double minY, double minZ, double maxX, double max
     /** 用两个对角点构造，坐标顺序无所谓。 */
     public static Box of(double x1, double y1, double z1, double x2, double y2, double z2) {
         return new Box(x1, y1, z1, x2, y2, z2);
+    }
+
+    /**
+     * 在两个盒之间线性插值，{@code t} 会被夹在 [0, 1]。
+     *
+     * <p>两个盒不需要有相同的尺寸或位置；结果按分量插值，用于“平滑跟随”
+     * 这类动画。</p>
+     */
+    public static Box lerp(Box from, Box to, double t) {
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        double k = Math.max(0.0, Math.min(1.0, t));
+        return of(
+                lerp(from.minX, to.minX, k), lerp(from.minY, to.minY, k), lerp(from.minZ, to.minZ, k),
+                lerp(from.maxX, to.maxX, k), lerp(from.maxY, to.maxY, k), lerp(from.maxZ, to.maxZ, k));
+    }
+
+    private static double lerp(double a, double b, double t) {
+        return a + (b - a) * t;
     }
 
     /** 方块 (x, y, z) 占据的 1×1×1 盒。 */
