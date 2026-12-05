@@ -3,9 +3,8 @@ package com.mg.field.client;
 import com.mg.field.FieldMod;
 import com.mg.field.client.particle.ManaMoteProvider;
 import com.mg.field.client.visual.ClientUnionVisuals;
-import com.mg.field.client.visual.UnionVisualRenderer;
+import com.mg.field.client.visual.UnionMarkerRenderer;
 import com.mg.field.core.geom.Box;
-import com.mg.field.registry.FieldBlockEntities;
 import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldParticles;
 import com.mg.field.visual.UnionVisualBridge;
@@ -37,7 +36,8 @@ public final class FieldClient {
 
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerBlockEntityRenderer(FieldBlockEntities.UNION_FRAME.get(), UnionVisualRenderer::new);
+        // 并集线框改由 Marker 每帧提交；union_frame 的 BE 只负责注册区域，不再注册渲染器
+        event.registerEntityRenderer(FieldEntities.UNION_MARKER.get(), UnionMarkerRenderer::new);
     }
 
     @SubscribeEvent
@@ -55,20 +55,17 @@ public final class FieldClient {
         UnionVisualBridge.install(new UnionVisualBridge.Sink() {
             @Override
             public void loaded(Level level, BlockEntity blockEntity, Box region, int color, double edgeThickness) {
-                if (!(level instanceof ClientLevel clientLevel)) {
+                if (!(level instanceof ClientLevel)) {
                     return; // 单机里服务端线程也会走到这里，必须挡掉
                 }
-                // 显式加入全局渲染集合：不依赖 onBlockEntityAdded 的时序
-                clientLevel.getGloballyRenderedBlockEntities().add(blockEntity);
                 ClientUnionVisuals.register(level, blockEntity.getBlockPos(), region, color, edgeThickness);
             }
 
             @Override
             public void removed(Level level, BlockEntity blockEntity) {
-                if (!(level instanceof ClientLevel clientLevel)) {
+                if (!(level instanceof ClientLevel)) {
                     return;
                 }
-                clientLevel.getGloballyRenderedBlockEntities().remove(blockEntity);
                 ClientUnionVisuals.unregister(level, blockEntity.getBlockPos());
             }
         });

@@ -3,6 +3,7 @@ package com.mg.field.registry;
 import com.mg.field.FieldMod;
 import com.mg.field.entity.IronBall;
 import com.mg.field.entity.ManaOrb;
+import com.mg.field.entity.UnionMarker;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -33,6 +34,17 @@ public final class FieldEntities {
                     .updateInterval(2)
                     .build(ResourceKey.create(Registries.ENTITY_TYPE,
                             Identifier.fromNamespaceAndPath(FieldMod.MODID, "mana_orb"))));
+
+    /** 客户端本地的并集触发器；不存档、不可召唤、不做网络追踪。 */
+    public static final RegistryObject<EntityType<UnionMarker>> UNION_MARKER = ENTITIES.register("union_marker",
+            () -> EntityType.Builder.<UnionMarker>of(UnionMarker::new, MobCategory.MISC)
+                    .sized(0.1f, 0.1f)
+                    .noSave()
+                    .noSummon()
+                    .clientTrackingRange(1)
+                    .noUpdateInterval()
+                    .build(ResourceKey.create(Registries.ENTITY_TYPE,
+                            Identifier.fromNamespaceAndPath(FieldMod.MODID, "union_marker"))));
 
     private FieldEntities() {
     }

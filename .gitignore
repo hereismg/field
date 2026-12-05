@@ -35,3 +35,6 @@ Thumbs.db
 .DS_Store
 examples
 thinking
+
+# 图解临时输出
+.dsh
