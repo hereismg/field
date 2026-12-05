@@ -4,6 +4,7 @@ import com.mg.field.core.geom.Box;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * 方块与客户端可视化之间的桥。
@@ -16,18 +17,18 @@ public final class UnionVisualBridge {
 
     /** 客户端实现：注册/注销一个方块的区域。 */
     public interface Sink {
-        void loaded(Level level, BlockPos pos, Box region, int color, double edgeThickness);
+        void loaded(Level level, BlockEntity blockEntity, Box region, int color, double edgeThickness);
 
-        void removed(Level level, BlockPos pos);
+        void removed(Level level, BlockEntity blockEntity);
     }
 
     private static final Sink NOOP = new Sink() {
         @Override
-        public void loaded(Level level, BlockPos pos, Box region, int color, double edgeThickness) {
+        public void loaded(Level level, BlockEntity blockEntity, Box region, int color, double edgeThickness) {
         }
 
         @Override
-        public void removed(Level level, BlockPos pos) {
+        public void removed(Level level, BlockEntity blockEntity) {
         }
     };
 
@@ -41,11 +42,11 @@ public final class UnionVisualBridge {
         sink = newSink == null ? NOOP : newSink;
     }
 
-    public static void loaded(Level level, BlockPos pos, Box region, int color, double edgeThickness) {
-        sink.loaded(level, pos, region, color, edgeThickness);
+    public static void loaded(Level level, BlockEntity blockEntity, Box region, int color, double edgeThickness) {
+        sink.loaded(level, blockEntity, region, color, edgeThickness);
     }
 
-    public static void removed(Level level, BlockPos pos) {
-        sink.removed(level, pos);
+    public static void removed(Level level, BlockEntity blockEntity) {
+        sink.removed(level, blockEntity);
     }
 }

@@ -36,14 +36,14 @@ public class UnionVisualBlockEntity extends BlockEntity {
     @Override
     public void setRemoved() {
         if (level != null) {
-            UnionVisualBridge.removed(level, worldPosition);
+            UnionVisualBridge.removed(level, this);
         }
         super.setRemoved();
     }
 
     private void publish(Level level) {
         if (getBlockState().getBlock() instanceof UnionVisualProvider provider) {
-            UnionVisualBridge.loaded(level, worldPosition,
+            UnionVisualBridge.loaded(level, this,
                     provider.visualRegion(level, worldPosition, getBlockState()),
                     provider.visualColor(getBlockState()),
                     provider.visualEdgeThickness(getBlockState()));

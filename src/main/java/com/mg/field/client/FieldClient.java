@@ -10,10 +10,11 @@ import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldParticles;
 import com.mg.field.visual.UnionVisualBridge;
 import net.minecraft.client.model.monster.slime.SmallSulfurCubeModel;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
@@ -53,13 +54,20 @@ public final class FieldClient {
         // 方块实体的区域注册转交给客户端聚合层；服务端不会安装这个 sink
         UnionVisualBridge.install(new UnionVisualBridge.Sink() {
             @Override
-            public void loaded(Level level, BlockPos pos, Box region, int color, double edgeThickness) {
-                ClientUnionVisuals.register(level, pos, region, color, edgeThickness);
+            public void loaded(Level level, BlockEntity blockEntity, Box region, int color, double edgeThickness) {
+                if (level instanceof ClientLevel clientLevel) {
+                    // 显式加入全局渲染集合：不依赖 onBlockEntityAdded 的时序
+                    clientLevel.getGloballyRenderedBlockEntities().add(blockEntity);
+                }
+                ClientUnionVisuals.register(level, blockEntity.getBlockPos(), region, color, edgeThickness);
             }
 
             @Override
-            public void removed(Level level, BlockPos pos) {
-                ClientUnionVisuals.unregister(level, pos);
+            public void removed(Level level, BlockEntity blockEntity) {
+                if (level instanceof ClientLevel clientLevel) {
+                    clientLevel.getGloballyRenderedBlockEntities().remove(blockEntity);
+                }
+                ClientUnionVisuals.unregister(level, blockEntity.getBlockPos());
             }
         });
 
