@@ -11,6 +11,7 @@ import com.mg.field.core.geom.UnionSurface;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.Direction;
@@ -19,6 +20,7 @@ import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.SimpleGizmoCollector;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -33,6 +35,8 @@ import net.minecraftforge.fml.common.Mod;
  *   <li>{@code /fieldvis demo face} —— 同上，并高亮玩家朝向的那一面；</li>
  *   <li>{@code /fieldvis demo fill} —— 带半透明填充；</li>
  *   <li>{@code /fieldvis chase} —— 从原位平滑移动到 +3 格处；</li>
+ *   <li>{@code /fieldvis block} —— 用 gizmo 路径把方块并集画成红色，作为对照；</li>
+ *   <li>{@code /fieldvis trace} —— 开关坐标/视角追踪日志（每 5 帧一条）；</li>
  *   <li>{@code /fieldvis clear} —— 清除。</li>
  * </ul>
  */
@@ -44,6 +48,10 @@ public final class FieldVisualCommands {
 
     /** /fieldvis block：用 gizmo 路径把同一个方块并集画成红色，作为对照。 */
     private static boolean blockOverlay;
+
+    /** /fieldvis trace：每 5 帧把玩家坐标、视角、维度、并集规模写进日志。 */
+    private static boolean traceEnabled;
+    private static long traceFrame;
 
     private FieldVisualCommands() {
     }
@@ -64,6 +72,16 @@ public final class FieldVisualCommands {
                     blockOverlay = !blockOverlay;
                     ctx.getSource().sendSuccess(() -> Component.literal(
                             "[field] 并集 gizmo 对照：" + (blockOverlay ? "开（红色）" : "关")), false);
+                    return 1;
+                }))
+                .then(Commands.literal("trace").executes(ctx -> {
+                    traceEnabled = !traceEnabled;
+                    traceFrame = 0;
+                    if (traceEnabled) {
+                        logTrace();
+                    }
+                    ctx.getSource().sendSuccess(() -> Component.literal(
+                            "[field] 坐标/视角追踪：" + (traceEnabled ? "开（约 12 条/秒）" : "关")), false);
                     return 1;
                 }))
                 .then(Commands.literal("clear").executes(ctx -> {
@@ -138,6 +156,38 @@ public final class FieldVisualCommands {
             }
         }
         minecraft.levelRenderer.addMainThreadGizmos(collector.drainGizmos());
+    }
+
+    /** 追踪日志：坐标、视角、维度、并集规模，每 5 帧一条。 */
+    @SubscribeEvent
+    public static void onTraceRenderTick(TickEvent.RenderTickEvent.Pre event) {
+        if (!traceEnabled || ++traceFrame % 5 != 0) {
+            return;
+        }
+        logTrace();
+    }
+
+    private static void logTrace() {
+        Minecraft minecraft = Minecraft.getInstance();
+        Level level = minecraft.level;
+        LocalPlayer player = minecraft.player;
+        if (level == null || player == null) {
+            return;
+        }
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getViewVector(1.0f);
+        Vec3 camera = minecraft.gameRenderer.mainCamera().position();
+        FieldMod.LOGGER.info(
+                "[field][trace] dim={} pos=({}, {}, {}) eye=({}, {}, {}) yaw={} pitch={} look=({}, {}, {}) "
+                        + "camera=({}, {}, {}) regions={} edges={}",
+                level.dimension().identifier(),
+                player.getX(), player.getY(), player.getZ(),
+                eye.x, eye.y, eye.z,
+                player.getYRot(), player.getXRot(),
+                look.x, look.y, look.z,
+                camera.x, camera.y, camera.z,
+                ClientUnionVisuals.regionCount(level),
+                ClientUnionVisuals.surface(level).edges().size());
     }
 
     /** 在玩家脚下摆一个带重叠、贴面、悬空的结构，方便看表面提取效果。 */
