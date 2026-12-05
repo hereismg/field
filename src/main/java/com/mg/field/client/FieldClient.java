@@ -55,18 +55,20 @@ public final class FieldClient {
         UnionVisualBridge.install(new UnionVisualBridge.Sink() {
             @Override
             public void loaded(Level level, BlockEntity blockEntity, Box region, int color, double edgeThickness) {
-                if (level instanceof ClientLevel clientLevel) {
-                    // 显式加入全局渲染集合：不依赖 onBlockEntityAdded 的时序
-                    clientLevel.getGloballyRenderedBlockEntities().add(blockEntity);
+                if (!(level instanceof ClientLevel clientLevel)) {
+                    return; // 单机里服务端线程也会走到这里，必须挡掉
                 }
+                // 显式加入全局渲染集合：不依赖 onBlockEntityAdded 的时序
+                clientLevel.getGloballyRenderedBlockEntities().add(blockEntity);
                 ClientUnionVisuals.register(level, blockEntity.getBlockPos(), region, color, edgeThickness);
             }
 
             @Override
             public void removed(Level level, BlockEntity blockEntity) {
-                if (level instanceof ClientLevel clientLevel) {
-                    clientLevel.getGloballyRenderedBlockEntities().remove(blockEntity);
+                if (!(level instanceof ClientLevel clientLevel)) {
+                    return;
                 }
+                clientLevel.getGloballyRenderedBlockEntities().remove(blockEntity);
                 ClientUnionVisuals.unregister(level, blockEntity.getBlockPos());
             }
         });
