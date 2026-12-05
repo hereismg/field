@@ -45,16 +45,23 @@ public final class ClientUnionVisuals {
     }
 
     public static void register(Level level, BlockPos pos, Box box, int color, double edgeThickness) {
-        REGIONS.computeIfAbsent(level, key -> new HashMap<>())
-                .put(pos.immutable(), new Region(box, color, edgeThickness));
+        Map<BlockPos, Region> regions = REGIONS.computeIfAbsent(level, key -> new HashMap<>());
+        regions.put(pos.immutable(), new Region(box, color, edgeThickness));
         CACHES.remove(level);
+        FieldMod.LOGGER.info("[field][union] region+ {} ({} total)", pos, regions.size());
     }
 
     public static void unregister(Level level, BlockPos pos) {
         Map<BlockPos, Region> regions = REGIONS.get(level);
         if (regions != null && regions.remove(pos) != null) {
             CACHES.remove(level);
+            FieldMod.LOGGER.info("[field][union] region- {} ({} left)", pos, regions.size());
         }
+    }
+
+    public static int regionCount(Level level) {
+        Map<BlockPos, Region> regions = REGIONS.get(level);
+        return regions == null ? 0 : regions.size();
     }
 
     public static UnionSurface surface(Level level) {

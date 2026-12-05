@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * 用 {@code submitCustomGeometry} 把客户端聚合出的并集画成棱柱线框。
@@ -35,6 +36,8 @@ public final class UnionVisualRenderer
 
     /** 线框范围 9×9×9，从中心算出去 4.5 格，需要比默认 64 更远。 */
     private static final int VIEW_DISTANCE = 128;
+
+    private static long lastLogMillis;
 
     public UnionVisualRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -65,6 +68,13 @@ public final class UnionVisualRenderer
         double thickness = ClientUnionVisuals.edgeThickness(level);
         RenderType renderType = RenderTypes.entitySolid(WHITE);
 
+        long nowMillis = System.currentTimeMillis();
+        if (nowMillis - lastLogMillis > 5000) {
+            lastLogMillis = nowMillis;
+            FieldMod.LOGGER.info("[field][union] submit edges={}, regions={}",
+                    surface.edges().size(), ClientUnionVisuals.regionCount(level));
+        }
+
         // BER 的 pose 已经相机相对并位于方块处，归零到世界原点后直接写世界坐标
         poseStack.pushPose();
         poseStack.translate(-state.blockPos.getX(), -state.blockPos.getY(), -state.blockPos.getZ());
@@ -79,6 +89,17 @@ public final class UnionVisualRenderer
     @Override
     public int getViewDistance() {
         return VIEW_DISTANCE;
+    }
+
+    /**
+     * 不按单个方块的距离剔除。
+     *
+     * <p>并集可能由多个方块拼成，某个 BE 离相机很远，但它贡献的区域可能就在相机
+     * 附近；是否绘制应该由几何自己决定，而不是由这个 BE 的坐标决定。</p>
+     */
+    @Override
+    public boolean shouldRender(UnionVisualBlockEntity blockEntity, Vec3 cameraPosition) {
+        return true;
     }
 
     /**
