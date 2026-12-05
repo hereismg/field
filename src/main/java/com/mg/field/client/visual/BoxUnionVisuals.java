@@ -213,15 +213,16 @@ public final class BoxUnionVisuals {
                         : Math.max(0.0f, remaining / (float) FADE_TICKS);
                 UnionStyle style = visual.style;
                 int strokeArgb = withAlpha(style.color(), fade);
-                int fillArgb = withAlpha(style.color(), fade * style.faceAlphaScale());
-                int highlightArgb = withAlpha(style.color(),
-                        fade * Math.min(1.0f, style.faceAlphaScale() * 2.4f));
+                float highlightScale = Math.min(1.0f, style.faceAlphaScale() * 2.4f);
 
                 for (UnionSurface.Face face : visual.surface.faces()) {
                     Direction direction = faceDirection(face);
                     boolean highlighted = style.highlight() == direction;
+                    float shade = style.directionalShading() ? faceShade(direction) : 1.0f;
+                    float alphaScale = highlighted ? highlightScale : style.faceAlphaScale();
+                    int faceArgb = withAlpha(shade(style.color(), shade), fade * alphaScale);
                     var properties = Gizmos.rect(faceCorner(face, true), faceCorner(face, false), direction,
-                            GizmoStyle.fill(highlighted ? highlightArgb : fillArgb));
+                            GizmoStyle.fill(faceArgb));
                     if (style.alwaysOnTop()) {
                         properties.setAlwaysOnTop();
                     }
@@ -271,6 +272,25 @@ public final class BoxUnionVisuals {
             case Y -> face.positive() ? Direction.UP : Direction.DOWN;
             case Z -> face.positive() ? Direction.SOUTH : Direction.NORTH;
         };
+    }
+
+    /** MC 常用的方向光照系数：上 1.0、下 0.5、南北 0.8、东西 0.6。 */
+    private static float faceShade(Direction direction) {
+        return switch (direction) {
+            case UP -> 1.0f;
+            case DOWN -> 0.5f;
+            case NORTH, SOUTH -> 0.8f;
+            case EAST, WEST -> 0.6f;
+        };
+    }
+
+    /** 只压暗 RGB，保留 alpha。 */
+    private static int shade(int argb, float factor) {
+        int alpha = (argb >>> 24) & 0xFF;
+        int red = (int) (((argb >> 16) & 0xFF) * factor);
+        int green = (int) (((argb >> 8) & 0xFF) * factor);
+        int blue = (int) ((argb & 0xFF) * factor);
+        return (alpha << 24) | (red << 16) | (green << 8) | blue;
     }
 
     private static int withAlpha(int argb, float factor) {
