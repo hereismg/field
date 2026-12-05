@@ -16,5 +16,7 @@
   "item.field.field_sticky": "黏滞场核心",
   "item.field.mana_wand": "魔力魔杖",
   "item.field.mana_lens": "魔力透镜",
-  "block.field.green_light": "绿光方块"
+  "block.field.green_light": "绿光方块",
+  "block.field.union_frame": "并集框",
+  "item.field.union_frame": "并集框"
 }

@@ -2,6 +2,7 @@ package com.mg.field;
 
 import com.mg.field.config.FieldClientConfig;
 import com.mg.field.config.FieldConfig;
+import com.mg.field.registry.FieldBlockEntities;
 import com.mg.field.registry.FieldBlocks;
 import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldParticles;
@@ -31,6 +32,7 @@ public final class FieldMod {
 
         FieldBlocks.BLOCKS.register(modBusGroup);
         FieldBlocks.ITEMS.register(modBusGroup);
+        FieldBlockEntities.BLOCK_ENTITIES.register(modBusGroup);
         FieldEntities.ENTITIES.register(modBusGroup);
         FieldParticles.PARTICLE_TYPES.register(modBusGroup);
         // 必须在 RegisterEvent 之前强制加载 FieldItems，否则它的静态初始化会晚到注册事件之后
@@ -67,6 +69,7 @@ public final class FieldMod {
             event.accept(FieldBlocks.FIELD_SHORT_ITEM);
             event.accept(FieldBlocks.FIELD_STICKY_ITEM);
             event.accept(FieldBlocks.GREEN_LIGHT_ITEM);
+            event.accept(FieldBlocks.UNION_FRAME_ITEM);
         }
         if (event.getTabKey() == CreativeModeTabs.COMBAT) {
             event.accept(FieldItems.FIELD_GOGGLES);

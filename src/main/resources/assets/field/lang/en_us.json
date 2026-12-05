@@ -16,5 +16,7 @@
   "item.field.field_sticky": "Sticky Field Core",
   "item.field.mana_wand": "Mana Wand",
   "item.field.mana_lens": "Mana Lens",
-  "block.field.green_light": "Green Light Block"
+  "block.field.green_light": "Green Light Block",
+  "block.field.union_frame": "Union Frame",
+  "item.field.union_frame": "Union Frame"
 }

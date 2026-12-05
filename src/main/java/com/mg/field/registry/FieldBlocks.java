@@ -2,6 +2,7 @@ package com.mg.field.registry;
 
 import com.mg.field.FieldMod;
 import com.mg.field.core.FieldKind;
+import com.mg.field.visual.UnionVisualBlock;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -18,10 +19,8 @@ import net.minecraftforge.registries.RegistryObject;
  */
 public final class FieldBlocks {
 
-    public static final DeferredRegister<Block> BLOCKS =
-            DeferredRegister.create(ForgeRegistries.BLOCKS, FieldMod.MODID);
-    public static final DeferredRegister<Item> ITEMS =
-            DeferredRegister.create(ForgeRegistries.ITEMS, FieldMod.MODID);
+    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, FieldMod.MODID);
+    public static final DeferredRegister<Item>  ITEMS  = DeferredRegister.create(ForgeRegistries.ITEMS, FieldMod.MODID);
 
     /** 吸引：指向方块，恒定强度。 */
     public static final RegistryObject<Block> FIELD_CORE = register("field_core", FieldKind.A, MapColor.COLOR_PURPLE);
@@ -44,6 +43,13 @@ public final class FieldBlocks {
                     .strength(1.5f)
                     .lightLevel(state -> 15)));
 
+    /** 可视化方块：放置后以自身为中心画 9×9×9 的 Union 线框。 */
+    public static final RegistryObject<Block> UNION_FRAME = BLOCKS.register("union_frame",
+            () -> new UnionVisualBlock(BlockBehaviour.Properties.of()
+                    .setId(BLOCKS.key("union_frame"))
+                    .mapColor(MapColor.COLOR_CYAN)
+                    .strength(1.5f)));
+
     public static final RegistryObject<Item> FIELD_CORE_ITEM = item("field_core", FIELD_CORE);
     public static final RegistryObject<Item> FIELD_REPEL_ITEM = item("field_repel", FIELD_REPEL);
     public static final RegistryObject<Item> FIELD_CURL_ITEM = item("field_curl", FIELD_CURL);
@@ -51,6 +57,7 @@ public final class FieldBlocks {
     public static final RegistryObject<Item> FIELD_SHORT_ITEM = item("field_short", FIELD_SHORT);
     public static final RegistryObject<Item> FIELD_STICKY_ITEM = item("field_sticky", FIELD_STICKY);
     public static final RegistryObject<Item> GREEN_LIGHT_ITEM = item("green_light", GREEN_LIGHT);
+    public static final RegistryObject<Item> UNION_FRAME_ITEM = item("union_frame", UNION_FRAME);
 
     private FieldBlocks() {
     }

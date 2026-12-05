@@ -86,6 +86,14 @@ class BoxTest {
     }
 
     @Test
+    void centeredBoxHasGivenSize() {
+        assertEquals(Box.of(-4, -4, -4, 5, 5, 5), Box.centered(0.5, 0.5, 0.5, 9));
+        assertEquals(Box.of(0, 0, 0, 2, 2, 2), Box.centered(1, 1, 1, 2));
+        assertTrue(Box.centered(0, 0, 0, 0).isEmpty());
+        assertTrue(Box.centered(0, 0, 0, -1).isEmpty());
+    }
+
+    @Test
     void lerpInterpolatesCornersAndClamps() {
         Box from = Box.of(0, 0, 0, 2, 2, 2);
         Box to = Box.of(4, 4, 4, 6, 6, 6);

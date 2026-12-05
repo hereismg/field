@@ -78,6 +78,25 @@ public record Box(double minX, double minY, double minZ, double maxX, double max
         return new Box(x, y, z, x + 1, y + 1, z + 1);
     }
 
+    /**
+     * 以给定点为中心、边长为 {@code size} 的立方体。
+     *
+     * <p>用于“方块周围 N×N×N”的区域：例如方块中心 (x+0.5, y+0.5, z+0.5)、
+     * 边长 9，得到 {@code [x-4, x+5]}。</p>
+     */
+    public static Box centered(double centerX, double centerY, double centerZ, double size) {
+        requireFinite(centerX, "centerX");
+        requireFinite(centerY, "centerY");
+        requireFinite(centerZ, "centerZ");
+        requireFinite(size, "size");
+        if (!(size > 0)) {
+            return EMPTY;
+        }
+        double half = size * 0.5;
+        return of(centerX - half, centerY - half, centerZ - half,
+                centerX + half, centerY + half, centerZ + half);
+    }
+
     // ---------- 尺寸 ----------
 
     public double sizeX() {
