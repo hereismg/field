@@ -21,8 +21,9 @@ import net.minecraftforge.fml.common.Mod;
  * 纯客户端的调试命令：
  *
  * <ul>
- *   <li>{@code /fieldvis demo} —— 脚下生成示例并集，显示 10 秒；</li>
+ *   <li>{@code /fieldvis demo} —— 脚下生成示例并集的线框，显示 10 秒；</li>
  *   <li>{@code /fieldvis demo face} —— 同上，并高亮玩家朝向的那一面；</li>
+ *   <li>{@code /fieldvis demo fill} —— 带半透明填充；</li>
  *   <li>{@code /fieldvis chase} —— 从原位平滑移动到 +3 格处；</li>
  *   <li>{@code /fieldvis clear} —— 清除。</li>
  * </ul>
@@ -41,11 +42,12 @@ public final class FieldVisualCommands {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
         dispatcher.register(Commands.literal("fieldvis")
                 .then(Commands.literal("demo")
-                        .executes(ctx -> runDemo(ctx, null))
+                        .executes(ctx -> runDemo(ctx, null, false))
                         .then(Commands.literal("face").executes(ctx -> {
                             Minecraft minecraft = Minecraft.getInstance();
-                            return runDemo(ctx, minecraft.player == null ? null : minecraft.player.getDirection());
-                        })))
+                            return runDemo(ctx, minecraft.player == null ? null : minecraft.player.getDirection(), false);
+                        }))
+                        .then(Commands.literal("fill").executes(ctx -> runDemo(ctx, null, true))))
                 .then(Commands.literal("chase").executes(FieldVisualCommands::runChase))
                 .then(Commands.literal("clear").executes(ctx -> {
                     BoxUnionVisuals.clear();
@@ -54,21 +56,25 @@ public final class FieldVisualCommands {
                 })));
     }
 
-    private static int runDemo(CommandContext<CommandSourceStack> ctx, Direction highlight) {
+    private static int runDemo(CommandContext<CommandSourceStack> ctx, Direction highlight, boolean fill) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) {
             return 0;
         }
         BoxUnion union = demoUnion(minecraft);
-        UnionStyle style = highlight == null
-                ? UnionStyle.DEFAULT
-                : UnionStyle.DEFAULT.withHighlight(highlight);
+        UnionStyle style = fill
+                ? UnionStyle.DEFAULT.withFaceAlphaScale(0.28f)
+                : UnionStyle.DEFAULT;
+        if (highlight != null) {
+            style = style.withHighlight(highlight);
+        }
         BoxUnionVisuals.show(DEMO_SLOT, union, style, DEMO_TICKS);
 
-        FieldMod.LOGGER.info("[field] BoxUnion demo：{} 个盒，{} 秒，highlight={}",
-                union.size(), DEMO_TICKS / 20, highlight);
+        FieldMod.LOGGER.info("[field] BoxUnion demo：{} 个盒，{} 秒，fill={}，highlight={}",
+                union.size(), DEMO_TICKS / 20, fill, highlight);
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "[field] 并集可视化：3 个盒，显示 " + (DEMO_TICKS / 20) + " 秒"
+                        + (fill ? "，带填充" : "，线框")
                         + (highlight == null ? "" : "，高亮 " + highlight)), false);
         return 1;
     }
