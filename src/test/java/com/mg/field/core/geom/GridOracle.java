@@ -32,6 +32,58 @@ final class GridOracle {
         return false;
     }
 
+    /**
+     * 整数对齐盒并集的表面积：按单位格逐面统计。
+     *
+     * <p>只适用于所有坐标都是整数的盒；用来给 {@code UnionSurface.area()} 做独立对照。</p>
+     */
+    static double surfaceArea(List<Box> boxes) {
+        List<Box> live = boxes.stream().filter(box -> !box.isEmpty()).toList();
+        if (live.isEmpty()) {
+            return 0;
+        }
+        int x0 = (int) Math.floor(live.stream().mapToDouble(Box::minX).min().orElseThrow());
+        int x1 = (int) Math.ceil(live.stream().mapToDouble(Box::maxX).max().orElseThrow());
+        int y0 = (int) Math.floor(live.stream().mapToDouble(Box::minY).min().orElseThrow());
+        int y1 = (int) Math.ceil(live.stream().mapToDouble(Box::maxY).max().orElseThrow());
+        int z0 = (int) Math.floor(live.stream().mapToDouble(Box::minZ).min().orElseThrow());
+        int z1 = (int) Math.ceil(live.stream().mapToDouble(Box::maxZ).max().orElseThrow());
+
+        double area = 0;
+        for (int x = x0; x < x1; x++) {
+            for (int y = y0; y < y1; y++) {
+                for (int z = z0; z < z1; z++) {
+                    if (!covered(live, x, y, z)) {
+                        continue;
+                    }
+                    if (!covered(live, x + 1, y, z)) {
+                        area++;
+                    }
+                    if (!covered(live, x - 1, y, z)) {
+                        area++;
+                    }
+                    if (!covered(live, x, y + 1, z)) {
+                        area++;
+                    }
+                    if (!covered(live, x, y - 1, z)) {
+                        area++;
+                    }
+                    if (!covered(live, x, y, z + 1)) {
+                        area++;
+                    }
+                    if (!covered(live, x, y, z - 1)) {
+                        area++;
+                    }
+                }
+            }
+        }
+        return area;
+    }
+
+    private static boolean covered(List<Box> boxes, int x, int y, int z) {
+        return contains(boxes, x + 0.5, y + 0.5, z + 0.5);
+    }
+
     private static double measure(List<Box> boxes, Box exclude) {
         List<Box> live = boxes.stream().filter(box -> !box.isEmpty()).toList();
         if (live.isEmpty()) {

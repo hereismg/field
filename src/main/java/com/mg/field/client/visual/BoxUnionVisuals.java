@@ -11,22 +11,25 @@ import com.mg.field.core.geom.BoxUnion;
 import com.mg.field.core.geom.UnionSurface;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.Direction;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.SimpleGizmoCollector;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * 把 {@link BoxUnion} 画成 Ponder 风格的线框。
+ * 把 {@link BoxUnion} 画成 Ponder 风格的实体轮廓。
  *
- * <p>每条棱用 {@link UnionSurface.Edge#prism(double)} 变成一根细长方体，再交给
+ * <p>面来自 {@link UnionSurface#faces()}（同一平面上的暴露面已经过并集边界处理，
+ * 不会出现内部接缝），用 {@link Gizmos#rect} 画成半透明四边形。</p>
+ *
+ * <p>棱用 {@link UnionSurface.Edge#prism(double)} 变成细长方体，再交给
  * {@link Gizmos#cuboid} —— 和 Ponder 的 {@code bufferCuboidLine} 一样，是真正的
  * 6 面几何，不是 GL 线段。</p>
- *
- * <p>M1 的已知限制：贴面相邻的组件在交界处仍会出现接缝（M2 做暴露面后消除）。</p>
  */
 @Mod.EventBusSubscriber(modid = FieldMod.MODID, value = Dist.CLIENT)
 public final class BoxUnionVisuals {
@@ -36,6 +39,9 @@ public final class BoxUnionVisuals {
 
     /** 整体外扩，避免棱柱和方块表面共面时 z-fighting（Ponder 同款做法）。 */
     public static final double OUTWARD_OFFSET = 1.0 / 128.0;
+
+    /** 填充面相对描边色的 alpha 比例；Ponder 的面比线更淡。 */
+    private static final float FACE_ALPHA_SCALE = 0.28f;
 
     /** 最后多少 tick 淡出。 */
     private static final int FADE_TICKS = 8;
@@ -105,14 +111,40 @@ public final class BoxUnionVisuals {
                 float fade = remaining >= FADE_TICKS
                         ? 1.0f
                         : Math.max(0.0f, remaining / (float) FADE_TICKS);
-                int argb = withAlpha(visual.color(), fade);
+                int strokeArgb = withAlpha(visual.color(), fade);
+                int fillArgb = withAlpha(visual.color(), fade * FACE_ALPHA_SCALE);
+
+                for (UnionSurface.Face face : visual.surface().faces()) {
+                    Gizmos.rect(faceCorner(face, true), faceCorner(face, false),
+                            faceDirection(face), GizmoStyle.fill(fillArgb));
+                }
                 for (UnionSurface.Edge edge : visual.surface().edges()) {
                     Box prism = edge.prism(EDGE_THICKNESS).expand(OUTWARD_OFFSET);
-                    Gizmos.cuboid(McBoxes.aabb(prism), GizmoStyle.fill(argb));
+                    Gizmos.cuboid(McBoxes.aabb(prism), GizmoStyle.fill(strokeArgb));
                 }
             }
         }
         minecraft.levelRenderer.addMainThreadGizmos(collector.drainGizmos());
+    }
+
+    /** 面的两个对角点（沿法线外扩一点，避免和方块表面 z-fighting）。 */
+    private static Vec3 faceCorner(UnionSurface.Face face, boolean min) {
+        double plane = face.plane() + (face.positive() ? OUTWARD_OFFSET : -OUTWARD_OFFSET);
+        double u = min ? face.u0() : face.u1();
+        double v = min ? face.v0() : face.v1();
+        return switch (face.normal()) {
+            case X -> new Vec3(plane, u, v);
+            case Y -> new Vec3(u, plane, v);
+            case Z -> new Vec3(u, v, plane);
+        };
+    }
+
+    private static Direction faceDirection(UnionSurface.Face face) {
+        return switch (face.normal()) {
+            case X -> face.positive() ? Direction.EAST : Direction.WEST;
+            case Y -> face.positive() ? Direction.UP : Direction.DOWN;
+            case Z -> face.positive() ? Direction.SOUTH : Direction.NORTH;
+        };
     }
 
     private static int withAlpha(int argb, float factor) {
