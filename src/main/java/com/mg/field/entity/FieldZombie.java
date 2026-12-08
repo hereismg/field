@@ -1,12 +1,20 @@
 package com.mg.field.entity;
 
 import com.mg.field.FieldMod;
+import com.mg.field.entity.ai.ThrowEnderPearlAtVillagerGoal;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.entity.ai.goal.ZombieAttackGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import org.jspecify.annotations.Nullable;
@@ -14,12 +22,19 @@ import org.jspecify.annotations.Nullable;
 /**
  * 场域僵尸：外观、碰撞箱、声音、属性全部沿用原版 {@link Zombie}，AI 由本模组接管。
  *
- * <p><b>当前状态：没有任何 AI，站着不动。</b>做法和场域村民一致：</p>
+ * <p><b>当前状态：一个完整的"猎村民"循环：</b></p>
+ * <ol>
+ *   <li>用 {@code NearestAttackableTargetGoal} 锁定 35 格内看得见的村民；</li>
+ *   <li>距离 4–12 格时扔末影珍珠传送过去（{@link ThrowEnderPearlAtVillagerGoal}）；</li>
+ *   <li>贴近后用 {@code ZombieAttackGoal} 近战打死；</li>
+ *   <li>目标死亡后重新锁下一个村民，循环。</li>
+ * </ol>
+ * <p>出生时主手自带 4–8 颗珍珠（见 {@link #populateDefaultEquipmentSlots}），扔完就只剩走位近战。</p>
  * <ul>
- *   <li>{@link #registerGoals()} 留空 —— 原版僵尸的追人、闲逛、看玩家、拆门全部不注册；</li>
+ *   <li>goal 写在 {@link #registerGoals()}：{@link ThrowEnderPearlAtVillagerGoal}；</li>
  *   <li>{@link #customServerAiStep(ServerLevel)} 留空 —— 预留给以后的自定义 AI。</li>
  * </ul>
- * <p>僵尸没有 Brain，它的 AI 全在 goal 里，所以清空 goals 就等于 AI 全消失。</p>
+ * <p>僵尸没有 Brain，它的 AI 全在 goal 里；清空其他 goal 就只剩这一个行为。</p>
  *
  * <p>仍然保留原版僵尸的被动特性：白天会烧、泡水会变溺尸、被冻会变 Frostbite、被打会叫增援、
  * 击杀村民会转化 —— 这些不是 goal，是 {@code Zombie} 自带的钩子。要关掉的话单独覆写对应方法即可。</p>
@@ -34,13 +49,16 @@ public class FieldZombie extends Zombie {
     }
 
     /**
-     * 初始没有 AI：一个 goal 都不注册。
+     * 新僵尸的行为都在这里注册。
      *
-     * <p>以后写新 AI 可以从这里 {@code goalSelector.addGoal(...)} 开始，
-     * 也可以在 {@link #customServerAiStep(ServerLevel)} 里写。父类的 {@code registerGoals} 不需要调用。</p>
+     * <p>优先级 1 是珍珠传送（只占 LOOK），2 是近战（MOVE+LOOK）：
+     * 距离 4–12 格时先用珍珠拉近，贴脸后近战接管；targetSelector 负责找下一个村民。</p>
      */
     @Override
     protected void registerGoals() {
+        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Villager.class, true));
+        this.goalSelector.addGoal(1, new ThrowEnderPearlAtVillagerGoal(this, 1.5F, 12.0));
+        this.goalSelector.addGoal(2, new ZombieAttackGoal(this, 1.0, true));
     }
 
     /** 原版 {@code Zombie} 没有覆写这个方法；留空即是"没有 AI 逻辑"。以后的新 AI 写在这里。 */
@@ -49,13 +67,25 @@ public class FieldZombie extends Zombie {
         // TODO: 新僵尸的 AI 写在这里。
     }
 
+    /**
+     * 出生装备：主手固定带 4–8 颗末影珍珠，这样一召唤出来就满足投掷行为的前提。
+     *
+     * <p>原版 {@code /summon} 不带 NBT 时才会走 {@code finalizeSpawn} → 这里；
+     * 带 NBT 的 {@code /summon} 会跳过 finalize，需要自己在 HandItems 里给珍珠。</p>
+     */
+    @Override
+    protected void populateDefaultEquipmentSlots(RandomSource random, DifficultyInstance difficulty) {
+        super.populateDefaultEquipmentSlots(random, difficulty);
+        this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.ENDER_PEARL, 4 + random.nextInt(5)));
+    }
+
     @Override
     public @Nullable SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
                                                   EntitySpawnReason spawnReason, @Nullable SpawnGroupData groupData) {
         SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnReason, groupData);
         if (level instanceof ServerLevel && spawnLogs < 3) {
             spawnLogs++;
-            FieldMod.LOGGER.info("[field] field_zombie 生成于 {}（初始无 AI，站着不动）", this.blockPosition());
+            FieldMod.LOGGER.info("[field] field_zombie 生成于 {}（AI 由模组接管）", this.blockPosition());
         }
         return data;
     }
