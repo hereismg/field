@@ -19,5 +19,6 @@
   "block.field.green_light": "Green Light Block",
   "block.field.union_frame": "Union Frame",
   "item.field.union_frame": "Union Frame",
-  "entity.field.field_villager": "Field Villager"
+  "entity.field.field_villager": "Field Villager",
+  "entity.field.field_zombie": "Field Zombie"
 }

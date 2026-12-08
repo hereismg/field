@@ -41,6 +41,8 @@ public final class FieldClient {
         // 场域村民：模型/贴图沿用原版村民
         System.out.println("[field] client setup：注册场域村民渲染器");
         event.registerEntityRenderer(FieldEntities.FIELD_VILLAGER.get(), FieldVillagerRenderer::new);
+        // 场域僵尸：模型/贴图沿用原版僵尸
+        event.registerEntityRenderer(FieldEntities.FIELD_ZOMBIE.get(), FieldZombieRenderer::new);
     }
 
     @SubscribeEvent

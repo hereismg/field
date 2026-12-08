@@ -8,6 +8,7 @@ import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldParticles;
 import com.mg.field.registry.FieldItems;
 import com.mojang.logging.LogUtils;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
@@ -68,6 +69,8 @@ public final class FieldMod {
     private static void addEntityAttributes(EntityAttributeCreationEvent event) {
         // 场域村民：沿用原版村民的属性（移速 0.5、跟随距离 16）
         event.put(FieldEntities.FIELD_VILLAGER.get(), Villager.createAttributes().build());
+        // 场域僵尸：沿用原版僵尸的属性（移速 0.23、跟随距离 35、攻击 3）
+        event.put(FieldEntities.FIELD_ZOMBIE.get(), Zombie.createAttributes().build());
     }
 
     private static void addCreative(BuildCreativeModeTabContentsEvent event) {

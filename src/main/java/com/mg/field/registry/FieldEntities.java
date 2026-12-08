@@ -2,6 +2,7 @@ package com.mg.field.registry;
 
 import com.mg.field.FieldMod;
 import com.mg.field.entity.FieldVillager;
+import com.mg.field.entity.FieldZombie;
 import com.mg.field.entity.IronBall;
 import com.mg.field.entity.ManaOrb;
 import com.mg.field.entity.UnionMarker;
@@ -49,6 +50,23 @@ public final class FieldEntities {
                     .clientTrackingRange(10)
                     .build(ResourceKey.create(Registries.ENTITY_TYPE,
                             Identifier.fromNamespaceAndPath(FieldMod.MODID, "field_villager"))));
+
+    /**
+     * 场域僵尸：继承原版僵尸（模型/贴图/声音都复用），AI 由模组接管，当前无 AI。
+     *
+     * <p>尺寸照抄 {@code EntityTypes.ZOMBIE}（0.6×1.95，眼高 1.74），分类 MONSTER，
+     * 和原版僵尸一样会在和平难度消失、不会被刷怪上限之外的机制保留。</p>
+     */
+    public static final RegistryObject<EntityType<FieldZombie>> FIELD_ZOMBIE = ENTITIES.register("field_zombie",
+            () -> EntityType.Builder.<FieldZombie>of(FieldZombie::new, MobCategory.MONSTER)
+                    .sized(0.6f, 1.95f)
+                    .eyeHeight(1.74f)
+                    .passengerAttachments(2.0125f)
+                    .ridingOffset(-0.7f)
+                    .clientTrackingRange(8)
+                    .notInPeaceful()
+                    .build(ResourceKey.create(Registries.ENTITY_TYPE,
+                            Identifier.fromNamespaceAndPath(FieldMod.MODID, "field_zombie"))));
 
     /** 客户端本地的并集触发器；不存档、不可召唤、不做网络追踪。 */
     public static final RegistryObject<EntityType<UnionMarker>> UNION_MARKER = ENTITIES.register("union_marker",
