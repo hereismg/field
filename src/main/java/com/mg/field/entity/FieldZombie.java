@@ -1,6 +1,7 @@
 package com.mg.field.entity;
 
 import com.mg.field.FieldMod;
+import com.mg.field.entity.ai.HuntAttackGoal;
 import com.mg.field.entity.ai.ThrowEnderPearlAtVillagerGoal;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -9,7 +10,6 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.SpawnGroupData;
-import net.minecraft.world.entity.ai.goal.ZombieAttackGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -52,13 +52,15 @@ public class FieldZombie extends Zombie {
      * 新僵尸的行为都在这里注册。
      *
      * <p>优先级 1 是珍珠传送（只占 LOOK），2 是近战（MOVE+LOOK）：
-     * 距离 4–12 格时先用珍珠拉近，贴脸后近战接管；targetSelector 负责找下一个村民。</p>
+     * 水平 4–12 格时先用珍珠拉近（高处村民会抬头扔），贴脸后近战接管；targetSelector 负责找下一个村民。</p>
      */
     @Override
     protected void registerGoals() {
-        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Villager.class, true));
-        this.goalSelector.addGoal(1, new ThrowEnderPearlAtVillagerGoal(this, 1.5F, 12.0));
-        this.goalSelector.addGoal(2, new ZombieAttackGoal(this, 1.0, true));
+        // 30 秒内看不见也保持目标，给"砸墙爬上去"的珍珠尝试留时间
+        this.targetSelector.addGoal(1,
+                new NearestAttackableTargetGoal<>(this, Villager.class, true).setUnseenMemoryTicks(600));
+        this.goalSelector.addGoal(1, new ThrowEnderPearlAtVillagerGoal(this, 1.5F));
+        this.goalSelector.addGoal(2, new HuntAttackGoal(this, 2.0));
     }
 
     /** 原版 {@code Zombie} 没有覆写这个方法；留空即是"没有 AI 逻辑"。以后的新 AI 写在这里。 */
