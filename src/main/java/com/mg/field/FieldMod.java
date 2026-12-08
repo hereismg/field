@@ -8,8 +8,10 @@ import com.mg.field.registry.FieldEntities;
 import com.mg.field.registry.FieldParticles;
 import com.mg.field.registry.FieldItems;
 import com.mojang.logging.LogUtils;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
@@ -42,6 +44,9 @@ public final class FieldMod {
 
         BuildCreativeModeTabContentsEvent.BUS.addListener(FieldMod::addCreative);
 
+        // 自定义生物的属性必须在实体注册之后、common setup 之前挂上去
+        EntityAttributeCreationEvent.BUS.addListener(FieldMod::addEntityAttributes);
+
         context.registerConfig(ModConfig.Type.COMMON, FieldConfig.SPEC);
         context.registerConfig(ModConfig.Type.CLIENT, FieldClientConfig.SPEC);
 
@@ -58,6 +63,11 @@ public final class FieldMod {
                 com.mg.field.mana.ManaNoise.base(0L, -300, 64, 220),
                 com.mg.field.mana.ManaNoise.base(0L, 800, 64, 800),
                 com.mg.field.mana.ManaNoise.base(0L, -1200, 64, 40));
+    }
+
+    private static void addEntityAttributes(EntityAttributeCreationEvent event) {
+        // 场域村民：沿用原版村民的属性（移速 0.5、跟随距离 16）
+        event.put(FieldEntities.FIELD_VILLAGER.get(), Villager.createAttributes().build());
     }
 
     private static void addCreative(BuildCreativeModeTabContentsEvent event) {

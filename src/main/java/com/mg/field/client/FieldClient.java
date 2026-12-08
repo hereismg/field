@@ -38,6 +38,9 @@ public final class FieldClient {
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         // 并集线框改由 Marker 每帧提交；union_frame 的 BE 只负责注册区域，不再注册渲染器
         event.registerEntityRenderer(FieldEntities.UNION_MARKER.get(), UnionMarkerRenderer::new);
+        // 场域村民：模型/贴图沿用原版村民
+        System.out.println("[field] client setup：注册场域村民渲染器");
+        event.registerEntityRenderer(FieldEntities.FIELD_VILLAGER.get(), FieldVillagerRenderer::new);
     }
 
     @SubscribeEvent

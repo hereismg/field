@@ -18,5 +18,6 @@
   "item.field.mana_lens": "魔力透镜",
   "block.field.green_light": "绿光方块",
   "block.field.union_frame": "并集框",
-  "item.field.union_frame": "并集框"
+  "item.field.union_frame": "并集框",
+  "entity.field.field_villager": "场域村民"
 }
