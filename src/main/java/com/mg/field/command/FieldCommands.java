@@ -3,17 +3,23 @@ package com.mg.field.command;
 import com.mg.field.FieldMod;
 import com.mg.field.core.Vec3f;
 import com.mg.field.config.FieldParams;
+import com.mg.field.entity.FieldZombie;
 import com.mg.field.mana.ManaField;
 import com.mg.field.mana.ManaNoise;
 import com.mg.field.world.FieldSampler;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -34,7 +40,7 @@ public final class FieldCommands {
                 Commands.literal("field")
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(
-                                    () -> Component.literal("[field] 子命令：info / mana <pos>"),
+                                    () -> Component.literal("[field] 子命令：info / mana <pos> / zombie inventory|give <zombie>"),
                                     false);
                             return 1;
                         })
@@ -70,6 +76,15 @@ public final class FieldCommands {
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                         .executes(ctx -> reportMana(ctx.getSource(),
                                                 BlockPosArgument.getBlockPos(ctx, "pos")))))
+                        .then(Commands.literal("zombie")
+                                .then(Commands.literal("inventory")
+                                        .then(Commands.argument("zombie", EntityArgument.entity())
+                                                .executes(ctx -> reportZombieInventory(ctx.getSource(),
+                                                        EntityArgument.getEntity(ctx, "zombie")))))
+                                .then(Commands.literal("give")
+                                        .then(Commands.argument("zombie", EntityArgument.entity())
+                                                .executes(ctx -> giveHeldItem(ctx.getSource(),
+                                                        EntityArgument.getEntity(ctx, "zombie"))))))
         );
     }
 
@@ -84,5 +99,65 @@ public final class FieldCommands {
                         pos.getX(), pos.getY(), pos.getZ(), value, base, delta)),
                 false);
         return 1;
+    }
+
+    private static int reportZombieInventory(CommandSourceStack source, Entity entity) {
+        if (!(entity instanceof FieldZombie zombie)) {
+            source.sendFailure(Component.literal("[field] 目标不是 field_zombie"));
+            return 0;
+        }
+
+        source.sendSuccess(() -> Component.literal(String.format(
+                "[field] %s @ %s | 主手: %s",
+                entity.getName().getString(), entity.blockPosition(), describe(zombie.getMainHandItem()))), false);
+
+        for (int i = 0; i < zombie.getInventory().getContainerSize(); i++) {
+            int slot = i;
+            ItemStack stack = zombie.getInventory().getItem(i);
+            source.sendSuccess(() -> Component.literal(String.format("  [%d] %s", slot, describe(stack))), false);
+        }
+        return 1;
+    }
+
+    private static int giveHeldItem(CommandSourceStack source, Entity entity) {
+        if (!(entity instanceof FieldZombie zombie)) {
+            source.sendFailure(Component.literal("[field] 目标不是 field_zombie"));
+            return 0;
+        }
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.literal("[field] 这个命令需要玩家执行"));
+            return 0;
+        }
+
+        ItemStack held = player.getMainHandItem();
+        if (held.isEmpty()) {
+            source.sendFailure(Component.literal("[field] 你主手没有物品"));
+            return 0;
+        }
+
+        String itemName = held.getHoverName().getString();
+        ItemStack toInsert = held.copy();
+        ItemStack remainder = zombie.getInventory().addItem(toInsert);
+        int inserted = held.getCount() - remainder.getCount();
+        if (inserted <= 0) {
+            source.sendFailure(Component.literal("[field] " + entity.getName().getString() + " 的物品栏满了"));
+            return 0;
+        }
+
+        held.shrink(inserted);
+        player.setItemInHand(InteractionHand.MAIN_HAND, held.isEmpty() ? ItemStack.EMPTY : held);
+        source.sendSuccess(() -> Component.literal(String.format(
+                "[field] 已把 %d 个 %s 放进 %s 的物品栏",
+                inserted, itemName, entity.getName().getString())), false);
+        return inserted;
+    }
+
+    private static String describe(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return "--";
+        }
+        return stack.getCount() + "x " + stack.getHoverName().getString()
+                + " (" + BuiltInRegistries.ITEM.getKey(stack.getItem()) + ")";
     }
 }

@@ -1,6 +1,7 @@
 package com.mg.field.entity.ai;
 
 import com.mg.field.FieldMod;
+import com.mg.field.entity.FieldZombie;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -15,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 当前锁定的目标是村民、有视线、主手有末影珍珠时，朝村民扔珍珠把自己传送过去。
+ * 当前锁定的目标是村民、有视线、<b>9 格物品栏里有末影珍珠</b>时，朝村民扔珍珠把自己传送过去。
  *
  * <p>和最初版本相比，这里的瞄准改成了<b>抛物线解</b>：给定珍珠速度 1.5、重力 0.03，
  * 解出命中村民胸口所需的仰角。这样既覆盖平地上的村民，也覆盖<b>高处</b>的村民
@@ -71,7 +72,7 @@ public class ThrowEnderPearlAtVillagerGoal extends Goal {
         if (level.getGameTime() < this.nextThrowTick) {
             return false;
         }
-        if (!this.mob.getMainHandItem().is(Items.ENDER_PEARL)) {
+        if (!(this.mob instanceof FieldZombie zombie) || !zombie.hasItem(Items.ENDER_PEARL)) {
             return false;
         }
         if (!(this.mob.getTarget() instanceof Villager villager) || !villager.isAlive()) {
@@ -112,12 +113,16 @@ public class ThrowEnderPearlAtVillagerGoal extends Goal {
         if (!(this.mob.level() instanceof ServerLevel level) || this.target == null) {
             return;
         }
+        if (!(this.mob instanceof FieldZombie zombie)) {
+            return;
+        }
         Villager villager = this.target;
 
         this.mob.getLookControl().setLookAt(villager, 30.0F, 30.0F);
 
-        ItemStack held = this.mob.getMainHandItem();
-        if (!held.is(Items.ENDER_PEARL)) {
+        // 从 9 格物品栏里取一颗珍珠；主手可以继续拿着剑
+        ItemStack projectileStack = zombie.takeItem(Items.ENDER_PEARL, 1);
+        if (projectileStack.isEmpty()) {
             return;
         }
 
@@ -127,9 +132,6 @@ public class ThrowEnderPearlAtVillagerGoal extends Goal {
         double aimY = villager.getY() + (this.highTarget ? 2.0 : 1.0);
         Vec3 to = new Vec3(villager.getX(), aimY, villager.getZ());
         Vec3 aim = solveAim(from, to, this.power, PEARL_GRAVITY);
-
-        ItemStack projectileStack = held.copyWithCount(1);
-        held.consume(1, this.mob);
 
         level.playSound(null, this.mob.getX(), this.mob.getY(), this.mob.getZ(),
                 SoundEvents.ENDER_PEARL_THROW, SoundSource.NEUTRAL,
@@ -143,10 +145,10 @@ public class ThrowEnderPearlAtVillagerGoal extends Goal {
         if (throwLogs < MAX_LOGS) {
             throwLogs++;
             int angle = (int) Math.round(Math.toDegrees(Math.atan(aim.y / Math.sqrt(aim.x * aim.x + aim.z * aim.z))));
-            FieldMod.LOGGER.info("[field] field_zombie 朝{}村民 {} 扔出末影珍珠（仰角 {}°，剩余 {} 颗）",
+            FieldMod.LOGGER.info("[field] field_zombie 朝{}村民 {} 扔出末影珍珠（仰角 {}°，物品栏剩余 {} 颗）",
                     this.highTarget ? "高处的" : "",
                     villager.blockPosition(), angle,
-                    Math.max(0, this.mob.getMainHandItem().getCount()));
+                    zombie.countItem(Items.ENDER_PEARL));
         }
     }
 
