@@ -1,6 +1,7 @@
 package com.mg.field.entity;
 
 import com.mg.field.FieldMod;
+import com.mg.field.entity.ai.GolemTacticsGoal;
 import com.mg.field.entity.ai.HuntAttackGoal;
 import com.mg.field.entity.ai.ThrowEnderPearlAtVillagerGoal;
 import net.minecraft.core.component.DataComponents;
@@ -41,6 +42,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p><b>当前状态：一个完整的"猎村民"循环：</b></p>
  * <ol>
+ *   <li>附近有铁傀儡时优先脱战/绕行（{@link GolemTacticsGoal}）；</li>
  *   <li>用 {@code NearestAttackableTargetGoal} 锁定 35 格内看得见的村民；</li>
  *   <li>距离 4–12 格时扔末影珍珠传送过去（{@link ThrowEnderPearlAtVillagerGoal}）；</li>
  *   <li>贴近后用 {@link HuntAttackGoal} 近战打死；</li>
@@ -76,6 +78,12 @@ public class FieldZombie extends Zombie {
 
     /** 上一次生成的 goal 文本，避免每 tick 都往 entityData 里写。 */
     private String lastGoalText = "";
+
+    /** 是否正在执行铁傀儡战术（脱战或越傀儡）；珍珠投掷 goal 会读这个标记来暂停。 */
+    private boolean golemTacticActive;
+
+    /** 共享的珍珠冷却：常规投掷和战术投掷共用，避免同一 tick 扔两颗。 */
+    private long nextPearlThrowTick;
 
     public FieldZombie(EntityType<? extends FieldZombie> type, Level level) {
         super(type, level);
@@ -182,14 +190,15 @@ public class FieldZombie extends Zombie {
     /**
      * 新僵尸的行为都在这里注册。
      *
-     * <p>优先级 1 是珍珠传送（不占任何 flag，不会打断近战），2 是近战（MOVE+LOOK）：
-     * 水平 4–12 格时先用珍珠拉近（高处村民会抬头扔），贴脸后近战接管；targetSelector 负责找下一个村民。</p>
+     * <p>优先级 0 是躲铁傀儡（MOVE+LOOK），1 是珍珠传送（不占任何 flag，不会打断近战），
+     * 2 是近战（MOVE+LOOK）：铁傀儡靠得太近时先跑，安全后再继续猎村民。</p>
      */
     @Override
     protected void registerGoals() {
         // 30 秒内看不见也保持目标，给"砸墙爬上去"的珍珠尝试留时间
         this.targetSelector.addGoal(1,
                 new NearestAttackableTargetGoal<>(this, Villager.class, true).setUnseenMemoryTicks(600));
+        this.goalSelector.addGoal(0, new GolemTacticsGoal(this, 1.6));
         this.goalSelector.addGoal(1, new ThrowEnderPearlAtVillagerGoal(this, 1.5F));
         this.goalSelector.addGoal(2, new HuntAttackGoal(this, 2.0));
     }
@@ -212,6 +221,22 @@ public class FieldZombie extends Zombie {
     /** 客户端读这个字符串，在 F3 打开时画到僵尸头顶。 */
     public String getGoalDebugText() {
         return this.getEntityData().get(DATA_GOALS);
+    }
+
+    public boolean isGolemTacticActive() {
+        return this.golemTacticActive;
+    }
+
+    public void setGolemTacticActive(boolean active) {
+        this.golemTacticActive = active;
+    }
+
+    public boolean canThrowPearl(long gameTime) {
+        return gameTime >= this.nextPearlThrowTick;
+    }
+
+    public void markPearlThrown(long gameTime, int cooldownTicks) {
+        this.nextPearlThrowTick = gameTime + cooldownTicks;
     }
 
     private String buildGoalDebugText() {
@@ -254,6 +279,7 @@ public class FieldZombie extends Zombie {
     private static String shortGoalName(Goal goal) {
         String name = goal.getClass().getSimpleName();
         return switch (name) {
+            case "GolemTacticsGoal" -> "Golem";
             case "ThrowEnderPearlAtVillagerGoal" -> "Pearl";
             case "HuntAttackGoal" -> "Melee";
             case "NearestAttackableTargetGoal" -> "Target";

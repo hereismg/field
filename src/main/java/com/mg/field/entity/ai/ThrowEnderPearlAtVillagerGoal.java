@@ -55,7 +55,6 @@ public class ThrowEnderPearlAtVillagerGoal extends Goal {
     private final float power;
     private @Nullable Villager target;
     private boolean highTarget;
-    private long nextThrowTick;
 
     public ThrowEnderPearlAtVillagerGoal(Mob mob, float power) {
         this.mob = mob;
@@ -69,10 +68,10 @@ public class ThrowEnderPearlAtVillagerGoal extends Goal {
         if (!(this.mob.level() instanceof ServerLevel level)) {
             return false;
         }
-        if (level.getGameTime() < this.nextThrowTick) {
-            return false;
-        }
-        if (!(this.mob instanceof FieldZombie zombie) || !zombie.hasItem(Items.ENDER_PEARL)) {
+        if (!(this.mob instanceof FieldZombie zombie)
+                || zombie.isGolemTacticActive()
+                || !zombie.hasItem(Items.ENDER_PEARL)
+                || !zombie.canThrowPearl(level.getGameTime())) {
             return false;
         }
         if (!(this.mob.getTarget() instanceof Villager villager) || !villager.isAlive()) {
@@ -113,7 +112,7 @@ public class ThrowEnderPearlAtVillagerGoal extends Goal {
         if (!(this.mob.level() instanceof ServerLevel level) || this.target == null) {
             return;
         }
-        if (!(this.mob instanceof FieldZombie zombie)) {
+        if (!(this.mob instanceof FieldZombie zombie) || zombie.isGolemTacticActive()) {
             return;
         }
         Villager villager = this.target;
@@ -140,7 +139,7 @@ public class ThrowEnderPearlAtVillagerGoal extends Goal {
         Projectile.spawnProjectileUsingShoot(ThrownEnderpearl::new, level, projectileStack, this.mob,
                 aim.x, aim.y, aim.z, this.power, 1.0F);
 
-        this.nextThrowTick = level.getGameTime() + COOLDOWN_TICKS;
+        zombie.markPearlThrown(level.getGameTime(), COOLDOWN_TICKS);
 
         if (throwLogs < MAX_LOGS) {
             throwLogs++;
